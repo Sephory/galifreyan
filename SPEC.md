@@ -231,12 +231,18 @@ exist.
 
 ## 6. Rendering rules
 
-- **Occlusion windows.** Whenever any mark would be invisible against any
-  filled shape (e.g. a nasal dot over a filled vowel disc), an annular
-  **window of negative space** is cut out of the fill around the mark. This is
-  a general rule, applied mechanically to every occlusion; it keeps the script
-  lossless under arbitrary overlap. (See the /pæn/ circle of the sample word:
-  the n's dot sits in a window cut from the black /æ/ disc.)
+- **Occlusion windows.** Whenever a consonant's mark or line would be
+  invisible against a filled shape, a **window of negative space** is cut out
+  of the fill around it and the element is drawn through the window: a filled
+  mark shows as black inside a white annulus (see the n's dot on the /æ/ disc
+  in the sample word), and a consonant line crossing a fill shows as a black
+  line inside a white band. This applies to consonant elements only — it
+  keeps the script lossless under arbitrary overlap.
+- **Vowel-structural circles over fills render as negative space.** The
+  vowel's own circles (outer, inner, third) are not windowed; where they
+  cross a filled region their stroke simply inverts to white at its exact
+  width (e.g. a close vowel's inner circle appears as a white ring in the
+  black disc).
 - **Word chaining** is rendered by z-order: each syllable circle is drawn
   beneath its predecessor, with the first syllable fully unobstructed (§2).
 - **Geometric freedom.** Because the encoding is attribute-based, exact line

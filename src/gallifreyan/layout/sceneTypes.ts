@@ -17,10 +17,20 @@ export interface DiscNode {
   r: number
 }
 
+interface StrokeCommon {
+  /**
+   * Vowel-structural strokes (outer/inner/third circle) render in NEGATIVE
+   * over fills: an exact-width white line, no halo, not drawn on top.
+   * Non-negative strokes (consonant lines and stroked marks) get a window
+   * band cut in the fill and are drawn black through it.
+   */
+  negative?: boolean
+}
+
 export type StrokeNode =
-  | { kind: 'circle'; cx: number; cy: number; r: number }
-  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
-  | {
+  | ({ kind: 'circle'; cx: number; cy: number; r: number } & StrokeCommon)
+  | ({ kind: 'line'; x1: number; y1: number; x2: number; y2: number } & StrokeCommon)
+  | ({
       kind: 'arc'
       cx: number
       cy: number
@@ -28,7 +38,7 @@ export type StrokeNode =
       /** math angles in radians; drawn clockwise from start to end */
       startAngle: number
       endAngle: number
-    }
+    } & StrokeCommon)
 
 export type MarkNode =
   | { kind: 'dot'; cx: number; cy: number; r: number }

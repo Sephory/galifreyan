@@ -85,20 +85,20 @@ export function buildVowelFrame(
   if (spec.outerFilled) {
     scene.fills.push({ kind: 'disc', cx, cy, r: OUTER_R })
   } else {
-    scene.strokes.push({ kind: 'circle', cx, cy, r: OUTER_R })
+    scene.strokes.push({ kind: 'circle', cx, cy, r: OUTER_R, negative: true })
   }
 
   if (spec.innerFilled) {
     scene.fills.push({ kind: 'disc', cx: inner.cx, cy: inner.cy, r: inner.r })
   } else {
-    scene.strokes.push({ kind: 'circle', cx: inner.cx, cy: inner.cy, r: inner.r })
+    scene.strokes.push({ kind: 'circle', cx: inner.cx, cy: inner.cy, r: inner.r, negative: true })
   }
 
   let third: Circle | undefined
   if (spec.third !== 'none') {
     third = placeThirdCircle(outer, inner, rng)
     if (spec.third === 'open') {
-      scene.strokes.push({ kind: 'circle', cx: third.cx, cy: third.cy, r: third.r })
+      scene.strokes.push({ kind: 'circle', cx: third.cx, cy: third.cy, r: third.r, negative: true })
     } else {
       scene.marks.push({ kind: 'dot', cx: third.cx, cy: third.cy, r: third.r })
     }

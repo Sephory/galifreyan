@@ -129,13 +129,16 @@ export function renderLayers(
     }
     body.push(groupOpen)
 
-    // Fills: windows from strokes/marks of this and earlier layers.
+    // Fills: negative (vowel-structural) strokes cut their exact path — a
+    // white line with no halo; consonant strokes cut a wider window band and
+    // are then drawn black through it; filled marks get annular windows.
     const occluders = layers.slice(0, li + 1)
     layer.fills.forEach((f, fi) => {
       const cuts: string[] = []
       for (const l of occluders) {
         for (const s of l.strokes) {
-          cuts.push(strokeShape(s, `stroke="black" stroke-width="${bandWidth}"`))
+          const width = s.negative ? strokeWidth : bandWidth
+          cuts.push(strokeShape(s, `stroke="black" stroke-width="${width}"`))
         }
         for (const m of l.marks) {
           cuts.push(markShape(m, 'black', windowGap))
@@ -148,20 +151,24 @@ export function renderLayers(
       )
     })
 
-    // Strokes: never paint over fills of this or earlier layers.
+    // Negative strokes never paint over fills; consonant strokes paint on
+    // top so they stay visible inside their window bands.
     const fillCuts = occluders
       .flatMap((l) => l.fills)
       .map((f) => `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black"/>`)
       .join('')
     const strokeAttrs = `stroke="black" stroke-width="${strokeWidth}" stroke-linecap="round"`
-    if (fillCuts) {
+    const negatives = layer.strokes.filter((s) => s.negative)
+    const positives = layer.strokes.filter((s) => !s.negative)
+    if (fillCuts && negatives.length > 0) {
       defs.push(`<mask id="${prefix}-strokes-${li}">${full}${fillCuts}</mask>`)
       body.push(`<g mask="url(#${prefix}-strokes-${li})">`)
     } else {
       body.push('<g>')
     }
-    for (const s of layer.strokes) body.push(strokeShape(s, strokeAttrs))
+    for (const s of negatives) body.push(strokeShape(s, strokeAttrs))
     body.push('</g>')
+    for (const s of positives) body.push(strokeShape(s, strokeAttrs))
 
     for (const m of layer.marks) body.push(markShape(m, 'black'))
     body.push('</g>')
