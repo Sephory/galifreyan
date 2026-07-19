@@ -3,6 +3,7 @@ import { GallifreyanShapeUtil } from './canvas/GallifreyanShapeUtil'
 import { WordInputPanel } from './canvas/WordInputPanel'
 import { createWordShape } from './canvas/createWordShape'
 import { GalleryPage } from './dev/GalleryPage'
+import { GeneratorPage } from './generator/GeneratorPage'
 
 const shapeUtils = [GallifreyanShapeUtil]
 const components = { TopPanel: WordInputPanel }
@@ -17,8 +18,12 @@ function onMount(editor: Editor) {
 }
 
 export function App() {
-  if (new URLSearchParams(window.location.search).has('gallery')) {
+  const params = new URLSearchParams(window.location.search)
+  if (params.has('gallery')) {
     return <GalleryPage />
+  }
+  if (params.has('generator')) {
+    return <GeneratorPage />
   }
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
