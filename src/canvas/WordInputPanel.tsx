@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useEditor } from 'tldraw'
 import { arpabetToIpa } from '../gallifreyan/english/arpabetToIpa'
 import { lookupArpabet } from '../gallifreyan/english/cmudict'
+import type { GallifreyanShape } from './GallifreyanShapeUtil'
 import { createWordShape } from './createWordShape'
 import { isWordSvgError, renderWordSvg } from './wordSvg'
 
@@ -12,14 +13,15 @@ export function WordInputPanel() {
   const [mode, setMode] = useState<Mode>('english')
   const [english, setEnglish] = useState('')
   const [ipa, setIpa] = useState('')
+  const [seed, setSeed] = useState(0)
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const preview = useMemo(() => {
     const trimmed = ipa.trim()
     if (!trimmed) return null
-    return renderWordSvg(trimmed, 0, true, 'preview')
-  }, [ipa])
+    return renderWordSvg(trimmed, seed, true, 'preview')
+  }, [ipa, seed])
 
   const transcribe = async () => {
     const word = english.trim()
@@ -33,6 +35,7 @@ export function WordInputPanel() {
         return
       }
       setIpa(arpabetToIpa(arpabet))
+      setSeed(0)
     } finally {
       setBusy(false)
     }
@@ -41,8 +44,26 @@ export function WordInputPanel() {
   const addToCanvas = () => {
     const trimmed = ipa.trim()
     if (!trimmed || !preview || isWordSvgError(preview)) return
-    createWordShape(editor, { ipa: trimmed, english: english.trim() })
+    createWordShape(editor, { ipa: trimmed, english: english.trim(), seed })
     setStatus(null)
+  }
+
+  /** Re-render the selected words (or the preview) with a fresh seed. */
+  const reroll = () => {
+    const selected = editor
+      .getSelectedShapes()
+      .filter((s): s is GallifreyanShape => s.type === 'gallifreyan-word')
+    if (selected.length > 0) {
+      editor.updateShapes(
+        selected.map((s) => ({
+          id: s.id,
+          type: s.type,
+          props: { seed: s.props.seed + 1 },
+        })),
+      )
+      return
+    }
+    if (ipa.trim()) setSeed((s) => s + 1)
   }
 
   const previewError = preview && isWordSvgError(preview) ? preview.error : null
@@ -81,6 +102,13 @@ export function WordInputPanel() {
           />{' '}
           IPA
         </label>
+        <button
+          onClick={reroll}
+          title="Redraw with a different layout (applies to selected words, or the preview)"
+          style={{ marginLeft: 'auto' }}
+        >
+          ↻ Re-roll
+        </button>
       </div>
 
       {mode === 'english' && (
@@ -101,7 +129,10 @@ export function WordInputPanel() {
       <div style={{ display: 'flex', gap: 6 }}>
         <input
           value={ipa}
-          onChange={(e) => setIpa(e.target.value)}
+          onChange={(e) => {
+            setIpa(e.target.value)
+            setSeed(0)
+          }}
           onKeyDown={(e) => e.key === 'Enter' && addToCanvas()}
           placeholder="IPA with syllable dots, e.g. kəm.pæn.jən"
           style={{ flex: 1 }}
