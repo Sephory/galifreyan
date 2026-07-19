@@ -1,0 +1,68 @@
+# Gallifreyan Canvas
+
+A web app that renders words in a phonemic circular writing system (inspired by
+Doctor Who's Gallifreyan) and lets you arrange them on an infinite
+[tldraw](https://tldraw.dev) canvas.
+
+The writing system itself is specified in **[SPEC.md](SPEC.md)** — each syllable
+is a circle whose geometry *is* the vowel, consonants are pairs of lines whose
+topology encodes place of articulation, and words chain by overlap. The
+reference images are `Galifreyan.png` (the full IPA chart plus the sample word
+*companion*) and `Companion.png` (the same word with the start-angle
+indicator).
+
+## Running
+
+```sh
+npm install
+npm run dev        # open the printed URL
+npm test           # vitest suite (tokenizer, templates, layout invariants)
+```
+
+Useful URLs:
+
+- `/?gallery` — dev gallery: every vowel and consonant rendered next to the
+  reference chart.
+- `/?demo=kəm.pæn.jən` — drops a word onto an empty canvas (handy for smoke
+  tests and sharing).
+
+## Using the app
+
+Type an **English word** and hit *Transcribe* — it's looked up in the CMU
+pronouncing dictionary, syllabified (maximal onset, with stressed lax vowels
+keeping a coda), and converted to dotted IPA, which appears in an editable
+field with a live preview. Or switch to **IPA** mode and type dotted IPA
+directly (e.g. `kəm.pæn.jən`). *Add to canvas* places the word as a shape you
+can move, resize (aspect-locked), and export via tldraw's SVG/PNG export.
+
+Words render deterministically: the same IPA always produces the same glyph
+(seeded from the IPA string).
+
+## Architecture
+
+```
+src/gallifreyan/          framework-agnostic engine (no React)
+  ipa/                    IPA tables + tokenizer  (string → Word model)
+  english/                CMUdict lookup, syllabifier, ARPAbet → IPA
+  layout/                 Word model → geometric scene graph
+    vowelFrame.ts           SPEC §5: circle pair + fills = the vowel
+    consonantTemplates.ts   SPEC §4.2: the 11 place-of-articulation templates
+    marks.ts                SPEC §4.3–4.4: manner marks, voiceless dots
+    layoutSyllable.ts       clockwise slot assignment from 12 o'clock
+    layoutWord.ts           chaining, diphthong split, start indicator
+    validate.ts             topological invariant checks
+  render/toSvgString.ts   scene graph → SVG (occlusion-window masks, SPEC §6)
+src/canvas/               tldraw integration (custom shape, input panel)
+```
+
+The geometry is topological, not angular: templates construct line pairs by
+aimed seeded sampling and every consonant is verified against the SPEC's
+invariants (endpoint connections, inner-circle traversal counts, intersection
+region) before it is accepted.
+
+## Known limitations
+
+- One word at a time; sentence layout is an open design area (SPEC §9).
+- Line sharing between consonants (SPEC §4.1) is not yet used by the renderer.
+- Stress, tone, and length are unwritten (SPEC §9).
+- Words not in CMUdict need manual IPA.
