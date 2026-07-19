@@ -21,6 +21,8 @@ npm test           # vitest suite (tokenizer, templates, layout invariants)
 
 Useful URLs:
 
+- `/?generator` — standalone generator: type a word, see it big, download the
+  SVG — no canvas. Supports prefill via `/?generator&ipa=kəm.pæn.jən`.
 - `/?gallery` — dev gallery: every vowel and consonant rendered next to the
   reference chart.
 - `/?demo=kəm.pæn.jən` — drops a word onto an empty canvas (handy for smoke
