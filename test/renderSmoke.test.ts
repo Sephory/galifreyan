@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { CONSONANTS } from '../src/gallifreyan/ipa/consonants'
 import { VOWELS } from '../src/gallifreyan/ipa/vowels'
+import { layoutSyllable } from '../src/gallifreyan/layout/layoutSyllable'
 import { hashString, makeRng } from '../src/gallifreyan/layout/rng'
 import { buildVowelFrame } from '../src/gallifreyan/layout/vowelFrame'
 import { sceneToSvg } from '../src/gallifreyan/render/toSvgString'
@@ -20,6 +22,21 @@ describe('vowel frame rendering', () => {
         expect(frame.scene.fills.length).toBeGreaterThan(0)
       }
       writeFileSync(`${outDir}/${vowel.height}-${vowel.backness}${vowel.rounded ? '-r' : ''}.svg`, svg)
+    }
+  })
+
+  it('renders every consonant as a Cə syllable and dumps dev artifacts', () => {
+    const outDir = '/tmp/gallifreyan-gallery-consonants'
+    mkdirSync(outDir, { recursive: true })
+    const schwa = VOWELS.get('ə')!
+    for (const [ipa, consonant] of CONSONANTS) {
+      if (ipa === 'g') continue // duplicate of ɡ
+      const rng = makeRng(hashString(ipa))
+      const unit = layoutSyllable([consonant], schwa, 0, 0, rng)
+      const svg = sceneToSvg(unit.scene, { idPrefix: 'c' })
+      expect(svg).toContain('<svg')
+      const name = `${consonant.place}-${consonant.manner}${consonant.voiced ? '' : '-vl'}`
+      writeFileSync(`${outDir}/${name}.svg`, svg)
     }
   })
 
