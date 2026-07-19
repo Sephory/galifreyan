@@ -23,7 +23,10 @@ function sceneBounds(scene: Scene, padding: number): Bounds {
     b.maxX = Math.max(b.maxX, x + r)
     b.maxY = Math.max(b.maxY, y + r)
   }
-  for (const f of scene.fills) grow(f.cx, f.cy, f.r)
+  for (const f of scene.fills) {
+    if (f.clipTo) grow(f.clipTo.cx, f.clipTo.cy, f.clipTo.r)
+    else grow(f.cx, f.cy, f.r)
+  }
   for (const s of scene.strokes) {
     if (s.kind === 'line') {
       grow(s.x1, s.y1, 0)
@@ -148,7 +151,10 @@ export function renderLayers(
         }
       }
       const id = `${prefix}-fill-${li}-${fi}`
-      defs.push(`<mask id="${id}">${full}${cuts.join('')}</mask>`)
+      const base = f.clipTo
+        ? `<circle cx="${f.clipTo.cx}" cy="${f.clipTo.cy}" r="${f.clipTo.r}" fill="white"/>`
+        : full
+      defs.push(`<mask id="${id}">${base}${cuts.join('')}</mask>`)
       body.push(
         `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black" mask="url(#${id})"/>`,
       )

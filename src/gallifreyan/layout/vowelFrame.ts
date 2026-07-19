@@ -97,8 +97,22 @@ export function buildVowelFrame(
     scene.strokes.push({ kind: 'circle', cx, cy, r: OUTER_R, negative: true })
   }
 
+  // A back vowel's inner circle intersects the outer boundary; it is BOUNDED
+  // by the outer circle (SPEC §5.2) — a partial arc / clipped fill, never
+  // extending outside.
+  const pokes = d + inner.r > OUTER_R + 0.5
   if (spec.innerFilled) {
-    scene.fills.push({ kind: 'disc', cx: inner.cx, cy: inner.cy, r: inner.r })
+    scene.fills.push({
+      kind: 'disc',
+      cx: inner.cx,
+      cy: inner.cy,
+      r: inner.r,
+      ...(pokes ? { clipTo: { cx, cy, r: OUTER_R } } : {}),
+    })
+  } else if (spec.outerFilled) {
+    // The hole in the outer fill already draws the inner boundary.
+  } else if (pokes) {
+    scene.strokes.push({ ...visibleInnerArc(outer, inner), negative: true })
   } else {
     scene.strokes.push({ kind: 'circle', cx: inner.cx, cy: inner.cy, r: inner.r, negative: true })
   }
@@ -118,6 +132,28 @@ export function buildVowelFrame(
   }
 
   return { outer, inner, third, scene }
+}
+
+/**
+ * The arc of the inner circle lying inside the outer circle (for back vowels
+ * whose inner circle crosses the outer boundary).
+ */
+function visibleInnerArc(
+  outer: Circle,
+  inner: Circle,
+): { kind: 'arc'; cx: number; cy: number; r: number; startAngle: number; endAngle: number } {
+  const d = dist({ x: outer.cx, y: outer.cy }, { x: inner.cx, y: inner.cy })
+  const toOuter = Math.atan2(outer.cy - inner.cy, outer.cx - inner.cx)
+  const cos = (d * d + inner.r * inner.r - outer.r * outer.r) / (2 * d * inner.r)
+  const alpha = Math.acos(Math.max(-1, Math.min(1, cos)))
+  return {
+    kind: 'arc',
+    cx: inner.cx,
+    cy: inner.cy,
+    r: inner.r,
+    startAngle: toOuter - alpha,
+    endAngle: toOuter + alpha,
+  }
 }
 
 /**
