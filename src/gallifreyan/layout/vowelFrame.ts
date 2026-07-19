@@ -83,7 +83,16 @@ export function buildVowelFrame(
   const scene = emptyScene()
 
   if (spec.outerFilled) {
-    scene.fills.push({ kind: 'disc', cx, cy, r: OUTER_R })
+    // "Outer filled" fills the outer circle EXCEPT the inner circle's
+    // interior (the chart's donut/cutout/crescent looks) — outer and inner
+    // are never both filled.
+    scene.fills.push({
+      kind: 'disc',
+      cx,
+      cy,
+      r: OUTER_R,
+      holes: [{ cx: inner.cx, cy: inner.cy, r: inner.r }],
+    })
   } else {
     scene.strokes.push({ kind: 'circle', cx, cy, r: OUTER_R, negative: true })
   }

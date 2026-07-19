@@ -135,6 +135,9 @@ export function renderLayers(
     const occluders = layers.slice(0, li + 1)
     layer.fills.forEach((f, fi) => {
       const cuts: string[] = []
+      for (const hole of f.holes ?? []) {
+        cuts.push(`<circle cx="${hole.cx}" cy="${hole.cy}" r="${hole.r}" fill="black"/>`)
+      }
       for (const l of occluders) {
         for (const s of l.strokes) {
           const width = s.negative ? strokeWidth : bandWidth
@@ -151,11 +154,17 @@ export function renderLayers(
       )
     })
 
-    // Negative strokes never paint over fills; consonant strokes paint on
-    // top so they stay visible inside their window bands.
+    // Negative strokes never paint over filled regions — but hole interiors
+    // are white background, so strokes invert back to black there.
     const fillCuts = occluders
       .flatMap((l) => l.fills)
-      .map((f) => `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black"/>`)
+      .map(
+        (f) =>
+          `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black"/>` +
+          (f.holes ?? [])
+            .map((h) => `<circle cx="${h.cx}" cy="${h.cy}" r="${h.r}" fill="white"/>`)
+            .join(''),
+      )
       .join('')
     const strokeAttrs = `stroke="black" stroke-width="${strokeWidth}" stroke-linecap="round"`
     const negatives = layer.strokes.filter((s) => s.negative)

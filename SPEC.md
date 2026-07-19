@@ -203,6 +203,10 @@ three circles participate:
 
 ### 5.3 Height (fill state + third circle)
 
+Only one circle is ever filled. "Outer circle filled" fills the outer circle
+**except the inner circle's interior**, which stays open — producing the
+chart's donut (central), tangent-cutout (front), and crescent (back) looks.
+
 | IPA row              | Fill                    | Third circle |
 | -------------------- | ----------------------- | ------------ |
 | Close (i, ɨ, u)      | outer circle filled     | none         |

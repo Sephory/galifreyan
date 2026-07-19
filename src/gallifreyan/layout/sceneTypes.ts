@@ -15,6 +15,9 @@ export interface DiscNode {
   cx: number
   cy: number
   r: number
+  /** regions cut out of the fill (e.g. the inner circle's interior when the
+   * outer circle is filled — SPEC §5.3: only one circle is ever filled) */
+  holes?: Array<{ cx: number; cy: number; r: number }>
 }
 
 interface StrokeCommon {
