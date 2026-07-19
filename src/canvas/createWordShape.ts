@@ -1,13 +1,21 @@
 import { Editor, createShapeId } from 'tldraw'
 import type { GallifreyanShape } from './GallifreyanShapeUtil'
+import { isWordSvgError, renderWordSvg } from './wordSvg'
+
+const DEFAULT_HEIGHT = 140
 
 export function createWordShape(
   editor: Editor,
   props: { ipa: string; english?: string },
 ) {
   const id = createShapeId()
-  const w = 240
-  const h = 120
+  // Size the shape to the word's natural aspect ratio.
+  const probe = renderWordSvg(props.ipa, 0, true, 'probe')
+  const aspect = isWordSvgError(probe)
+    ? 2
+    : probe.viewBox.width / probe.viewBox.height
+  const h = DEFAULT_HEIGHT
+  const w = Math.round(h * aspect)
   const center = editor.getViewportPageBounds().center
   editor.createShape<GallifreyanShape>({
     id,

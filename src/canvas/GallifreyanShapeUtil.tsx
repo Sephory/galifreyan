@@ -5,6 +5,7 @@ import {
   T,
   TLBaseShape,
 } from 'tldraw'
+import { isWordSvgError, renderWordSvg } from './wordSvg'
 
 export interface GallifreyanWordProps {
   w: number
@@ -22,6 +23,35 @@ declare module '@tldraw/tlschema' {
 }
 
 export type GallifreyanShape = TLBaseShape<'gallifreyan-word', GallifreyanWordProps>
+
+function maskPrefix(shapeId: string): string {
+  return `gw-${shapeId.replace(/[^a-zA-Z0-9_-]/g, '')}`
+}
+
+function WordGlyphContent({ shape }: { shape: GallifreyanShape }) {
+  const { w, h, ipa, seed, startIndicator } = shape.props
+  const result = renderWordSvg(ipa, seed, startIndicator, maskPrefix(shape.id))
+  if (isWordSvgError(result)) {
+    return (
+      <g>
+        <rect width={w} height={h} fill="#fee" stroke="#c00" rx={8} />
+        <text x={w / 2} y={h / 2} textAnchor="middle" fontSize={12} fill="#c00">
+          {result.error}
+        </text>
+      </g>
+    )
+  }
+  const { viewBox, inner } = result
+  const scale = Math.min(w / viewBox.width, h / viewBox.height)
+  const tx = -viewBox.minX * scale + (w - viewBox.width * scale) / 2
+  const ty = -viewBox.minY * scale + (h - viewBox.height * scale) / 2
+  return (
+    <g
+      transform={`translate(${tx} ${ty}) scale(${scale})`}
+      dangerouslySetInnerHTML={{ __html: inner }}
+    />
+  )
+}
 
 export class GallifreyanShapeUtil extends BaseBoxShapeUtil<GallifreyanShape> {
   static override type = 'gallifreyan-word' as const
@@ -50,31 +80,15 @@ export class GallifreyanShapeUtil extends BaseBoxShapeUtil<GallifreyanShape> {
   }
 
   override component(shape: GallifreyanShape) {
-    const { w, h, ipa } = shape.props
-    const r = Math.min(w, h) / 2 - 4
     return (
       <SVGContainer>
-        {/* Placeholder rendering until the layout engine lands (Milestones 2-5) */}
-        <circle
-          cx={w / 2}
-          cy={h / 2}
-          r={Math.max(r, 4)}
-          fill="none"
-          stroke="black"
-          strokeWidth={3}
-        />
-        <text
-          x={w / 2}
-          y={h / 2}
-          textAnchor="middle"
-          dominantBaseline="middle"
-          fontSize={14}
-          fontFamily="sans-serif"
-        >
-          {ipa || '…'}
-        </text>
+        <WordGlyphContent shape={shape} />
       </SVGContainer>
     )
+  }
+
+  override toSvg(shape: GallifreyanShape) {
+    return <WordGlyphContent shape={shape} />
   }
 
   override getIndicatorPath(shape: GallifreyanShape) {
