@@ -58,11 +58,16 @@ src/canvas/               tldraw integration (custom shape, input panel)
 The geometry is topological, not angular: templates construct line pairs by
 aimed seeded sampling and every consonant is verified against the SPEC's
 invariants (endpoint connections, inner-circle traversal counts, intersection
-region) before it is accepted.
+region) before it is accepted. Lines of different consonants never cross —
+every intersection in a syllable is a consonant — and dense clusters are
+laid out with shared lines (SPEC §4.1): several consonants can ride one
+"rail" chord or reuse a disc-crossing line, with displaced manner marks and
+voiceless dots always kept on a line unique to their consonant.
 
 ## Known limitations
 
 - One word at a time; sentence layout is an open design area (SPEC §9).
-- Line sharing between consonants (SPEC §4.1) is not yet used by the renderer.
 - Stress, tone, and length are unwritten (SPEC §9).
 - Words not in CMUdict need manual IPA.
+- Extremely dense syllables may omit the (optional) start-angle indicator when
+  no line-free zone survives at 12 o'clock.

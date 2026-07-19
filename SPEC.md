@@ -96,6 +96,14 @@ A consonant is a **pair of lines** and their **intersection point**:
 - **Lines may be shared** between consonants in the same syllable. A single
   line can participate in several intersections, each intersection being a
   different consonant. This is what keeps clusters compact.
+- **Every intersection is a consonant.** Lines must not cross incidentally: a
+  crossing between two lines always reads as a consonant (an unmarked one
+  reads as a fricative). A renderer must lay lines out so that the only
+  intersections are the intended ones.
+- **Marks on shared lines:** a shared line may carry a displaced manner mark
+  (plosive circle, nasal dot) or voiceless dots only if the mark applies to
+  **both** consonants the line participates in; otherwise the mark must go on
+  a line unique to its consonant.
 
 ### 4.2 Place of articulation
 

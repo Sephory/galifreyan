@@ -53,6 +53,16 @@ export const PLACE_TEMPLATES: Record<Place, PlaceTemplate> = {
 export interface ConsonantGeometry {
   lines: [Segment, Segment]
   intersection: Vec
+  /**
+   * Index (0 or 1) of a line reused from another consonant (SPEC §4.1 line
+   * sharing), or null when both lines are this consonant's own. Displaced
+   * manner marks and voiceless dots must go on the unshared line.
+   */
+  sharedIndex: 0 | 1 | null
+}
+
+export function templatesEqual(a: LineTemplate, b: LineTemplate): boolean {
+  return a.a === b.a && a.b === b.b && a.traverse === b.traverse
 }
 
 export class LayoutError extends Error {
@@ -199,7 +209,17 @@ export function pickIntersectionPoint(
   clock: number,
   frame: VowelFrame,
   rng: Rng,
+  /**
+   * Preferred position within the feasible radius interval (0 = innermost,
+   * 1 = outermost). Varying this across attempts lets neighboring ring chords
+   * nest at different depths instead of interleaving (and crossing).
+   */
+  radiusBias?: number,
 ): Vec | null {
+  const fraction = (lo: number, hi: number): number => {
+    const t = radiusBias === undefined ? 0.2 + rng() * 0.6 : radiusBias + (rng() - 0.5) * 0.15
+    return lo + (hi - lo) * Math.min(0.95, Math.max(0.05, t))
+  }
   const math = clockToMath(clock)
   const u = { x: Math.cos(math), y: Math.sin(math) }
   const O = { x: frame.outer.cx, y: frame.outer.cy }
@@ -222,7 +242,7 @@ export function pickIntersectionPoint(
       hi = Math.min(hits[1], frame.outer.r) - MARGIN
     }
     if (hi <= lo) return null
-    const P = point(lo + (hi - lo) * (0.25 + rng() * 0.5))
+    const P = point(fraction(lo, hi))
     // Along-ray margins don't guarantee radial depth on near-tangent rays.
     if (dist(P, { x: frame.inner.cx, y: frame.inner.cy }) > frame.inner.r - MARGIN) return null
     return P
@@ -245,7 +265,7 @@ export function pickIntersectionPoint(
   // Prefer the widest interval (deterministic), jitter within it.
   usable.sort((a, b) => b[1] - b[0] - (a[1] - a[0]))
   const [lo, hi] = usable[0]
-  const P = point(lo + (hi - lo) * (0.2 + rng() * 0.6))
+  const P = point(fraction(lo, hi))
   // Radial guard: near-tangent rays can leave the point barely outside.
   if (dist(P, { x: frame.inner.cx, y: frame.inner.cy }) < frame.inner.r + MARGIN * 0.6) return null
   return P
@@ -274,7 +294,52 @@ export function buildConsonantAt(
     if (!line1 || !acceptLine(template.lines[0], line1, frame)) continue
     const line2 = buildLine(template.lines[1], P, phi2, frame)
     if (!line2 || !acceptLine(template.lines[1], line2, frame)) continue
-    return { lines: [line1, line2], intersection: P }
+    return { lines: [line1, line2], intersection: P, sharedIndex: null }
+  }
+  return null
+}
+
+/**
+ * Build a consonant with line 0 at a FIXED direction through `P` (used for
+ * deliberately oriented "rail" chords); line 1 is sampled as usual.
+ */
+export function buildConsonantWithFixedLine(
+  template: PlaceTemplate,
+  P: Vec,
+  phi0: number,
+  frame: VowelFrame,
+  rng: Rng,
+): ConsonantGeometry | null {
+  const line1 = buildLine(template.lines[0], P, phi0, frame)
+  if (!line1 || !acceptLine(template.lines[0], line1, frame)) return null
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const phi2 = samplePhi(template.lines[1], P, frame, rng)
+    if (phi2 === null) return null
+    const delta = Math.abs((((phi0 - phi2) % Math.PI) + Math.PI) % Math.PI)
+    const between = Math.min(delta, Math.PI - delta)
+    if (between < Math.PI / 8) continue
+    const line2 = buildLine(template.lines[1], P, phi2, frame)
+    if (!line2 || !acceptLine(template.lines[1], line2, frame)) continue
+    return { lines: [line1, line2], intersection: P, sharedIndex: null }
+  }
+  return null
+}
+
+/**
+ * Build ONE line of the pair through a fixed point `P` (used when the other
+ * line is shared with a previous consonant).
+ */
+export function buildSingleLineAt(
+  template: LineTemplate,
+  P: Vec,
+  frame: VowelFrame,
+  rng: Rng,
+): Segment | null {
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const phi = samplePhi(template, P, frame, rng)
+    if (phi === null) return null
+    const line = buildLine(template, P, phi, frame)
+    if (line && acceptLine(template, line, frame)) return line
   }
   return null
 }
@@ -300,16 +365,23 @@ function samplePhi(
     const ratio = (r + MARGIN) / d
     if (ratio >= 1) return null
     const thetaMin = Math.asin(ratio)
-    const theta = thetaMin + rng() * (Math.PI - 2 * thetaMin)
+    // Bias toward θ ≈ π/2 (chord ⊥ the center direction): shallow, local
+    // chords near the rim, which minimizes crossings with other consonants.
+    const halfRange = (Math.PI / 2 - thetaMin) * (0.35 + rng() * 0.45)
+    const theta = Math.PI / 2 + (rng() < 0.5 ? -halfRange : halfRange)
     return toCenter + theta
   }
 
   // Every other template needs the line to reach into the inner disc — and on
-  // back frames only through the lens (disc ∩ outer circle). Aim through a
-  // random interior point of that lens.
+  // back frames only through the lens (disc ∩ outer circle). Aim through an
+  // interior point of that lens, biased toward the side of the disc facing P:
+  // neighboring consonants then reach the disc as a near-radial fan, which
+  // avoids crossings between their lines (SPEC §4.1).
   const oc = { x: frame.outer.cx, y: frame.outer.cy }
+  const facing = Math.atan2(P.y - C.y, P.x - C.x)
   for (let i = 0; i < 16; i++) {
-    const a = rng() * Math.PI * 2
+    const spread = i < 10 ? 0.7 : Math.PI // widen if the facing side won't work
+    const a = facing + (rng() - 0.5) * 2 * spread
     const rr = Math.sqrt(rng()) * (r - MARGIN)
     const L = { x: C.x + rr * Math.cos(a), y: C.y + rr * Math.sin(a) }
     if (dist(L, oc) > frame.outer.r - MARGIN * 2) continue

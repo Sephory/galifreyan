@@ -54,16 +54,29 @@ export function layoutWord(word: Word, opts: LayoutWordOptions = {}): WordLayout
   const units: SyllableUnit[] = []
   const layers: Scene[] = []
   const discs: Circle[] = []
+  let tickReserved = opts.startIndicator !== false
   unitSpecs.forEach((spec, i) => {
     const cx = i * CHAIN_SPACING
-    const unit = layoutSyllable(spec.consonants, spec.vowel, cx, 0, rng)
+    let unit: SyllableUnit
+    if (i === 0 && tickReserved) {
+      try {
+        unit = layoutSyllable(spec.consonants, spec.vowel, cx, 0, rng, { reserveTick: true })
+      } catch {
+        // The indicator is optional (SPEC §3): a first syllable too dense to
+        // keep the tick zone clear renders without it rather than failing.
+        tickReserved = false
+        unit = layoutSyllable(spec.consonants, spec.vowel, cx, 0, rng)
+      }
+    } else {
+      unit = layoutSyllable(spec.consonants, spec.vowel, cx, 0, rng)
+    }
     units.push(unit)
     layers.push(unit.scene)
     discs.push(unit.frame.outer)
   })
 
   let startIndicator = false
-  if (opts.startIndicator !== false) {
+  if (tickReserved) {
     startIndicator = addStartIndicator(layers[0], discs[0], rng)
   }
 

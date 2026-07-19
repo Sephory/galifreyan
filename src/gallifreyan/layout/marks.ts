@@ -32,14 +32,19 @@ function halfLines(line: Segment, X: Vec): HalfLine[] {
   })
 }
 
-/** Longest half-line across both of the consonant's lines. */
-function longestHalf(geometry: ConsonantGeometry): HalfLine {
-  const halves = [
-    ...halfLines(geometry.lines[0], geometry.intersection),
-    ...halfLines(geometry.lines[1], geometry.intersection),
-  ]
-  halves.sort((a, b) => b.length - a.length)
-  return halves[0]
+/**
+ * Half-lines a displaced mark may sit on. SPEC §4.1: a shared line carries a
+ * mark only if it applies to both consonants — this renderer never marks
+ * shared lines, so only the consonant's own (unshared) line qualifies.
+ */
+function markableHalves(geometry: ConsonantGeometry): HalfLine[] {
+  const lines =
+    geometry.sharedIndex === null
+      ? geometry.lines
+      : [geometry.lines[geometry.sharedIndex === 0 ? 1 : 0]]
+  return lines
+    .flatMap((line) => halfLines(line, geometry.intersection))
+    .sort((a, b) => b.length - a.length)
 }
 
 function pointAt(h: HalfLine, t: number): Vec {
@@ -61,14 +66,14 @@ export function addConsonantMarks(
 
   switch (consonant.manner) {
     case 'plosive': {
-      const h = longestHalf(geometry)
+      const h = markableHalves(geometry)[0]
       const t = h.length * (0.35 + rng() * 0.3)
       const p = pointAt(h, Math.max(t, PLOSIVE_CIRCLE_R * 2))
       scene.strokes.push({ kind: 'circle', cx: p.x, cy: p.y, r: PLOSIVE_CIRCLE_R })
       break
     }
     case 'nasal': {
-      const h = longestHalf(geometry)
+      const h = markableHalves(geometry)[0]
       const t = h.length * (0.35 + rng() * 0.3)
       const p = pointAt(h, Math.max(t, MANNER_DOT_R * 2.5))
       scene.marks.push({ kind: 'dot', cx: p.x, cy: p.y, r: MANNER_DOT_R })
@@ -109,12 +114,9 @@ export function addConsonantMarks(
   }
 
   if (!consonant.voiced) {
-    // Three dots running alongside the second-longest half (keeps them away
-    // from a displaced plosive/nasal mark on the longest one).
-    const halves = [
-      ...halfLines(geometry.lines[0], X),
-      ...halfLines(geometry.lines[1], X),
-    ].sort((a, b) => b.length - a.length)
+    // Three dots alongside a markable half — the second-longest when there is
+    // one, keeping them away from a displaced plosive/nasal mark.
+    const halves = markableHalves(geometry)
     const h = halves[1] ?? halves[0]
     const along = h.length * (0.35 + rng() * 0.25)
     const normal = { x: -h.dir.y, y: h.dir.x }

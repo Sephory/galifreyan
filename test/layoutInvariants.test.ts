@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { tokenizeIpa } from '../src/gallifreyan/ipa/tokenize'
-import { clockAngle } from '../src/gallifreyan/layout/geom'
+import { clockAngle, segmentIntersection } from '../src/gallifreyan/layout/geom'
 import { layoutWord } from '../src/gallifreyan/layout/layoutWord'
 import { validateConsonant } from '../src/gallifreyan/layout/validate'
 import { renderLayers } from '../src/gallifreyan/render/toSvgString'
@@ -39,6 +39,17 @@ describe('layoutWord invariants', () => {
           const diff = Math.min(Math.abs(actual - p.clockDeg), 360 - Math.abs(actual - p.clockDeg))
           expect(diff).toBeLessThan(25)
         }
+        // SPEC §4.1: every intersection is a consonant — lines of different
+        // consonants must not cross, so the intersection count equals the
+        // consonant count exactly. Shared lines are deduped by reference.
+        const allLines = [...new Set(unit.placements.flatMap((p) => p.geometry.lines))]
+        let crossings = 0
+        for (let a = 0; a < allLines.length; a++) {
+          for (let b = a + 1; b < allLines.length; b++) {
+            if (segmentIntersection(allLines[a], allLines[b])) crossings++
+          }
+        }
+        expect(crossings, `${ipa}: intersections ≠ consonants`).toBe(unit.placements.length)
       }
 
       // Chain runs left to right with uniform spacing.
