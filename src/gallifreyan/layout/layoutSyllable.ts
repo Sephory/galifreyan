@@ -51,37 +51,51 @@ export function layoutSyllable(
     const minGap = Math.min(30, span / (n + 1))
     const endDeg = 360 - START_WEDGE_DEG
 
-    // Allowed angular interval per consonant: inner-region places are confined
-    // to the sector the inner disc subtends from the outer center.
-    const intervals = consonants.map((c) => allowedInterval(c, frame))
+    // Feasible angles per consonant, probed deterministically. Ring places are
+    // blocked near a front vowel's tangent direction; inner places are confined
+    // to the sector the inner disc subtends. Probing covers both uniformly.
+    const feasible = consonants.map((c) => {
+      const degs: number[] = []
+      for (let deg = START_WEDGE_DEG; deg <= endDeg; deg += ANGLE_STEP_DEG) {
+        const clock = (deg * Math.PI) / 180
+        if (pickIntersectionPoint(c.place, clock, frame, () => 0.5)) degs.push(deg)
+      }
+      if (degs.length === 0) {
+        throw new LayoutError(
+          `No feasible angle for /${c.ipa}/ (${c.place}) on vowel /${vowel.ipa}/`,
+        )
+      }
+      return degs
+    })
 
-    // Backward feasibility pass: latest usable angle per consonant so that all
-    // later consonants still fit in clockwise order.
+    // Backward pass: latest usable angle per consonant so all later ones fit.
     const latest: number[] = new Array(n)
     let upper = endDeg
     for (let i = n - 1; i >= 0; i--) {
-      latest[i] = Math.min(upper, intervals[i][1])
-      if (latest[i] < Math.max(START_WEDGE_DEG, intervals[i][0])) {
+      const options = feasible[i].filter((d) => d <= upper)
+      if (options.length === 0) {
         throw new LayoutError(
           `No clockwise ordering fits /${consonants.map((c) => c.ipa).join('')}/ on vowel /${vowel.ipa}/`,
         )
       }
+      latest[i] = options[options.length - 1]
       upper = latest[i] - minGap
     }
 
     let cursor = START_WEDGE_DEG
     consonants.forEach((consonant, i) => {
-      const lo = Math.max(cursor, intervals[i][0])
-      const hi = latest[i]
       const ideal = START_WEDGE_DEG + ((i + 0.5) * span) / n
       const jitter = (rng() - 0.5) * Math.min(16, span / n / 3)
-      const target = Math.min(Math.max(ideal + jitter, lo), hi)
+      const target = ideal + jitter
+      const candidates = feasible[i]
+        .filter((d) => d >= cursor && d <= latest[i])
+        .sort((a, b) => Math.abs(a - target) - Math.abs(b - target))
 
-      const result = placeConsonant(consonant, lo, target, hi, frame, rng)
+      const result = placeConsonant(consonant, candidates, frame, rng)
       if (!result) {
         throw new LayoutError(
           `Cannot place /${consonant.ipa}/ (${consonant.place}) between ` +
-            `${Math.round(lo)}° and ${Math.round(hi)}° for vowel /${vowel.ipa}/`,
+            `${Math.round(cursor)}° and ${Math.round(latest[i])}° for vowel /${vowel.ipa}/`,
         )
       }
       placements.push({ consonant, geometry: result.geometry, clockDeg: result.clockDeg })
@@ -93,39 +107,12 @@ export function layoutSyllable(
   return { frame, placements, scene }
 }
 
-/** Clockwise-degree interval where this consonant's intersection can exist. */
-function allowedInterval(consonant: Consonant, frame: VowelFrame): [number, number] {
-  const endDeg = 360 - START_WEDGE_DEG
-  if (PLACE_TEMPLATES[consonant.place].intersection === 'ring') {
-    return [START_WEDGE_DEG, endDeg]
-  }
-  const dx = frame.inner.cx - frame.outer.cx
-  const dy = frame.inner.cy - frame.outer.cy
-  const d = Math.hypot(dx, dy)
-  if (d <= frame.inner.r - 8) return [START_WEDGE_DEG, endDeg]
-  const half = (Math.asin(Math.min(1, (frame.inner.r - 8) / d)) * 180) / Math.PI
-  const centerClock = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360
-  return [
-    Math.max(START_WEDGE_DEG, centerClock - half),
-    Math.min(endDeg, centerClock + half),
-  ]
-}
-
 function placeConsonant(
   consonant: Consonant,
-  minDeg: number,
-  idealDeg: number,
-  maxDeg: number,
+  candidates: number[],
   frame: VowelFrame,
   rng: Rng,
 ): { geometry: ConsonantGeometry; clockDeg: number } | null {
-  // The reading-order constraint is only the [minDeg, maxDeg] window; the
-  // ideal angle is aesthetic. Try candidates nearest the ideal first so even
-  // narrow feasible sectors anywhere in the window are found.
-  const candidates: number[] = []
-  for (let deg = minDeg; deg <= maxDeg; deg += ANGLE_STEP_DEG) candidates.push(deg)
-  candidates.sort((a, b) => Math.abs(a - idealDeg) - Math.abs(b - idealDeg))
-
   for (const deg of candidates) {
     const clock = (deg * Math.PI) / 180
     for (let attempt = 0; attempt < 6; attempt++) {

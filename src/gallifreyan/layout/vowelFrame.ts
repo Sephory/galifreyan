@@ -69,8 +69,10 @@ export function buildVowelFrame(
   const spec = heightSpec(vowel)
 
   // Inner circle direction: seeded, biased toward the lower half like the
-  // reference renderings (math angle ~ +90° is straight down).
-  const dir = Math.PI / 2 + (rng() - 0.5) * (Math.PI * 2) / 3
+  // reference renderings (math angle ~ +90° is straight down). Kept within
+  // ±45° of straight down so the inner circle stays clear of the chain
+  // overlap zones on the left and right.
+  const dir = Math.PI / 2 + (rng() - 0.5) * (Math.PI / 2)
   const d = innerDistance(vowel)
   const inner: Circle = {
     cx: cx + d * Math.cos(dir),

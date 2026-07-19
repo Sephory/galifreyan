@@ -1,3 +1,4 @@
+import type { Circle } from '../layout/geom'
 import type { MarkNode, Scene, StrokeNode } from '../layout/sceneTypes'
 
 export interface RenderOptions {
@@ -76,53 +77,95 @@ function markShape(m: MarkNode, fill: string, extra = 0): string {
 }
 
 /**
- * Render a scene to SVG implementing the SPEC §6 occlusion-window model:
- * fills first (masked to cut windows for strokes and marks that cross them),
- * then strokes (masked to never paint over fills), then filled marks on top.
+ * Render layered scenes to SVG.
+ *
+ * Within a layer (SPEC §6 occlusion windows): fills are drawn masked so that
+ * strokes crossing them become negative-space bands and filled marks get
+ * annular windows; strokes never paint over same/earlier-layer fills; filled
+ * marks draw on top.
+ *
+ * Across layers (SPEC §2 word chaining): layer i is a syllable circle; every
+ * layer after the first is erased wherever an earlier layer's outer disc
+ * (given in `discs`) covers it, so the first syllable is unobstructed.
+ * Earlier-layer strokes paint over later-layer fills (with a window band cut
+ * beneath them so they stay readable).
  */
-export function sceneToSvg(scene: Scene, opts: RenderOptions = {}): string {
+export function renderLayers(
+  layers: Scene[],
+  discs: Circle[],
+  opts: RenderOptions = {},
+): string {
   const strokeWidth = opts.strokeWidth ?? 3
   const padding = opts.padding ?? 8
   const prefix = opts.idPrefix ?? 'g'
-  const b = sceneBounds(scene, padding)
+
+  const merged: Scene = {
+    fills: layers.flatMap((l) => l.fills),
+    strokes: layers.flatMap((l) => l.strokes),
+    marks: layers.flatMap((l) => l.marks),
+  }
+  const b = sceneBounds(merged, padding)
   const width = b.maxX - b.minX
   const height = b.maxY - b.minY
 
   const bandWidth = strokeWidth * 3
   const windowGap = strokeWidth * 1.5
+  const eraseGap = strokeWidth * 1.5
   const full = `<rect x="${b.minX}" y="${b.minY}" width="${width}" height="${height}" fill="white"/>`
 
   const defs: string[] = []
-
-  // Per-fill masks: cut a band along every stroke and a window around every mark.
-  scene.fills.forEach((_f, i) => {
-    const cuts: string[] = []
-    for (const s of scene.strokes) {
-      cuts.push(strokeShape(s, `stroke="black" stroke-width="${bandWidth}"`))
-    }
-    for (const m of scene.marks) {
-      cuts.push(markShape(m, 'black', windowGap))
-    }
-    defs.push(`<mask id="${prefix}-fill-${i}">${full}${cuts.join('')}</mask>`)
-  })
-
-  // Shared stroke mask: strokes never paint over filled discs.
-  const fillCuts = scene.fills
-    .map((f) => `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black"/>`)
-    .join('')
-  defs.push(`<mask id="${prefix}-strokes">${full}${fillCuts}</mask>`)
-
   const body: string[] = []
-  scene.fills.forEach((f, i) => {
-    body.push(
-      `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black" mask="url(#${prefix}-fill-${i})"/>`,
-    )
+
+  layers.forEach((layer, li) => {
+    // Erase mask: this layer disappears under every earlier syllable disc.
+    let groupOpen = '<g>'
+    if (li > 0) {
+      const erase = discs
+        .slice(0, li)
+        .map((d) => `<circle cx="${d.cx}" cy="${d.cy}" r="${d.r + eraseGap}" fill="black"/>`)
+        .join('')
+      defs.push(`<mask id="${prefix}-erase-${li}">${full}${erase}</mask>`)
+      groupOpen = `<g mask="url(#${prefix}-erase-${li})">`
+    }
+    body.push(groupOpen)
+
+    // Fills: windows from strokes/marks of this and earlier layers.
+    const occluders = layers.slice(0, li + 1)
+    layer.fills.forEach((f, fi) => {
+      const cuts: string[] = []
+      for (const l of occluders) {
+        for (const s of l.strokes) {
+          cuts.push(strokeShape(s, `stroke="black" stroke-width="${bandWidth}"`))
+        }
+        for (const m of l.marks) {
+          cuts.push(markShape(m, 'black', windowGap))
+        }
+      }
+      const id = `${prefix}-fill-${li}-${fi}`
+      defs.push(`<mask id="${id}">${full}${cuts.join('')}</mask>`)
+      body.push(
+        `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black" mask="url(#${id})"/>`,
+      )
+    })
+
+    // Strokes: never paint over fills of this or earlier layers.
+    const fillCuts = occluders
+      .flatMap((l) => l.fills)
+      .map((f) => `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black"/>`)
+      .join('')
+    const strokeAttrs = `stroke="black" stroke-width="${strokeWidth}" stroke-linecap="round"`
+    if (fillCuts) {
+      defs.push(`<mask id="${prefix}-strokes-${li}">${full}${fillCuts}</mask>`)
+      body.push(`<g mask="url(#${prefix}-strokes-${li})">`)
+    } else {
+      body.push('<g>')
+    }
+    for (const s of layer.strokes) body.push(strokeShape(s, strokeAttrs))
+    body.push('</g>')
+
+    for (const m of layer.marks) body.push(markShape(m, 'black'))
+    body.push('</g>')
   })
-  const strokeAttrs = `stroke="black" stroke-width="${strokeWidth}" stroke-linecap="round"`
-  body.push(`<g mask="url(#${prefix}-strokes)">`)
-  for (const s of scene.strokes) body.push(strokeShape(s, strokeAttrs))
-  body.push('</g>')
-  for (const m of scene.marks) body.push(markShape(m, 'black'))
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.minX} ${b.minY} ${width} ${height}">` +
@@ -130,4 +173,9 @@ export function sceneToSvg(scene: Scene, opts: RenderOptions = {}): string {
     body.join('') +
     `</svg>`
   )
+}
+
+/** Render a single scene (one syllable or a chart cell). */
+export function sceneToSvg(scene: Scene, opts: RenderOptions = {}): string {
+  return renderLayers([scene], [], opts)
 }
