@@ -260,6 +260,15 @@ adjacent syllables in the word (§2). The syllable's consonants distribute onto
 those circles around their respective vowel. No dedicated diphthong glyphs
 exist.
 
+Unlike ordinary chained syllables — where the earlier circle occludes the
+later one's overlapped arc — a diphthong's **second circle keeps its full
+border**: the part of its outline that the first circle overlaps is still
+drawn, so the two halves read as interlocking circles rather than one hiding
+behind the other. Only the border is completed; the interior overlap still
+shows the first circle in front. Over a filled first circle the completing arc
+is **subtracted** from the fill (true negative space, showing the background
+through) rather than painted, so it holds up over any background, per §6.
+
 ## 6. Rendering rules
 
 - **Occlusion windows.** Whenever a consonant's mark or line would be

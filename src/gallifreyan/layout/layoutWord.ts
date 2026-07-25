@@ -9,6 +9,14 @@ import { OUTER_R } from './vowelFrame'
 /** Center-to-center spacing of chained syllable circles (overlap ≈ 0.4R). */
 const CHAIN_SPACING = OUTER_R * 1.62
 
+/** A split diphthong's two circles, by layer index (SPEC §5.5). */
+export interface DiphthongLink {
+  /** layer index of the circle carrying the second vowel quality */
+  layer: number
+  /** layer index of its left partner (the first vowel quality) */
+  partner: number
+}
+
 export interface WordLayout {
   units: SyllableUnit[]
   /** one scene per syllable circle, in reading order (first = unobstructed) */
@@ -17,6 +25,8 @@ export interface WordLayout {
   discs: Circle[]
   /** true when the start indicator was placed */
   startIndicator: boolean
+  /** diphthong circle pairs, so the renderer can complete their borders */
+  diphthongLinks: DiphthongLink[]
 }
 
 export interface LayoutWordOptions {
@@ -36,6 +46,8 @@ interface UnitSpec {
   onset: Consonant[]
   coda: Consonant[]
   vowel: Vowel
+  /** set on the two specs a diphthong splits into (SPEC §5.5) */
+  diph?: { group: number; side: 'left' | 'right' }
 }
 
 /**
@@ -61,10 +73,12 @@ export function layoutWord(word: Word, opts: LayoutWordOptions = {}): WordLayout
   // coda are tracked separately so the empty-syllable fallback knows which end
   // a peeled consonant came from.
   const unitSpecs: UnitSpec[] = []
+  let diphGroup = 0
   for (const syllable of word.syllables) {
     if (syllable.nucleus.length === 2) {
-      unitSpecs.push({ onset: syllable.onset, coda: [], vowel: syllable.nucleus[0] })
-      unitSpecs.push({ onset: [], coda: syllable.coda, vowel: syllable.nucleus[1] })
+      const group = diphGroup++
+      unitSpecs.push({ onset: syllable.onset, coda: [], vowel: syllable.nucleus[0], diph: { group, side: 'left' } })
+      unitSpecs.push({ onset: [], coda: syllable.coda, vowel: syllable.nucleus[1], diph: { group, side: 'right' } })
     } else {
       unitSpecs.push({ onset: syllable.onset, coda: syllable.coda, vowel: syllable.nucleus[0] })
     }
@@ -125,6 +139,7 @@ function layoutAllUnits(
       unit = tryLayout(() => layoutSyllable(consonants, spec.vowel, cxAt(idx), 0, rng))
     }
     if (unit) {
+      if (spec.diph) unit.diph = spec.diph
       place(unit)
       continue
     }
@@ -141,7 +156,21 @@ function layoutAllUnits(
     startIndicator = addStartIndicator(layers[0], discs[0], rng)
   }
 
-  return { units, layers, discs, startIndicator }
+  return { units, layers, discs, startIndicator, diphthongLinks: diphthongLinks(units) }
+}
+
+/**
+ * Pair up the two circles of each split diphthong by their shared group id,
+ * mapping to layer indices (== unit indices, since layers are pushed per unit).
+ */
+function diphthongLinks(units: SyllableUnit[]): DiphthongLink[] {
+  const links: DiphthongLink[] = []
+  units.forEach((unit, layer) => {
+    if (unit.diph?.side !== 'right') return
+    const partner = units.findIndex((u) => u.diph?.group === unit.diph!.group && u.diph.side === 'left')
+    if (partner >= 0) links.push({ layer, partner })
+  })
+  return links
 }
 
 /** Run a layout attempt, returning null on a (recoverable) LayoutError. */
@@ -186,7 +215,9 @@ export function peelSyllable(
       try {
         const out: SyllableUnit[] = []
         if (a > 0) out.push(layoutSyllable(before, null, base * CHAIN_SPACING, 0, rng))
-        out.push(layoutSyllable(mainCons, vowel, mainIdx * CHAIN_SPACING, 0, rng))
+        const main = layoutSyllable(mainCons, vowel, mainIdx * CHAIN_SPACING, 0, rng)
+        if (spec.diph) main.diph = spec.diph // the vowel-bearing circle keeps the pairing
+        out.push(main)
         if (b > 0) out.push(layoutSyllable(after, null, (mainIdx + 1) * CHAIN_SPACING, 0, rng))
         return out
       } catch (e) {

@@ -42,6 +42,13 @@ export interface SyllableUnit {
   markPlacements: PlacedMark[]
   /** rigor tier the layout was achieved at (0 = full clearances) */
   rigor: Rigor
+  /**
+   * Set on the two circles of a split diphthong (SPEC §5.5): both halves share
+   * a `group` id; `side` says whether this circle carries the first ('left') or
+   * second ('right') vowel quality. Used by the renderer to complete the right
+   * circle's border across the overlap with its left partner.
+   */
+  diph?: { group: number; side: 'left' | 'right' }
 }
 
 /** 0 = full clearances; 1 = reduced gaps; 2 = topological validity only. */

@@ -71,6 +71,18 @@ function strokeShape(s: StrokeNode, attrs: string): string {
  * boundary. Holes get rims too; a clipped fill (back vowel crescent) rims
  * both boundary arcs of the intersection region.
  */
+/** The arc of circle `a` that lies inside circle `b`, as a stroke node. */
+function arcInsideNode(
+  a: { cx: number; cy: number; r: number },
+  b: { cx: number; cy: number; r: number },
+  d: number,
+): Extract<StrokeNode, { kind: 'arc' }> {
+  const toB = Math.atan2(b.cy - a.cy, b.cx - a.cx)
+  const cos = (d * d + a.r * a.r - b.r * b.r) / (2 * d * a.r)
+  const alpha = Math.acos(Math.max(-1, Math.min(1, cos)))
+  return { kind: 'arc', cx: a.cx, cy: a.cy, r: a.r, startAngle: toB - alpha, endAngle: toB + alpha }
+}
+
 /** Stroke the arc of circle `a` that lies inside circle `b`. */
 function arcInside(
   a: { cx: number; cy: number; r: number },
@@ -78,10 +90,7 @@ function arcInside(
   d: number,
   attrs: string,
 ): string {
-  const toB = Math.atan2(b.cy - a.cy, b.cx - a.cx)
-  const cos = (d * d + a.r * a.r - b.r * b.r) / (2 * d * a.r)
-  const alpha = Math.acos(Math.max(-1, Math.min(1, cos)))
-  return `<path d="${arcPath(a.cx, a.cy, a.r, toB - alpha, toB + alpha)}" fill="none" ${attrs}/>`
+  return strokeShape(arcInsideNode(a, b, d), attrs)
 }
 
 function fillRims(f: DiscNode, attrs: string): string[] {
@@ -202,11 +211,23 @@ function markShape(m: MarkNode, fill: string, extra = 0): string {
  * (given in `discs`) covers it, so the first syllable is unobstructed.
  * Earlier-layer strokes paint over later-layer fills (with a window band cut
  * beneath them so they stay readable).
+ *
+ * `links` names split-diphthong circle pairs (SPEC §5.5): unlike ordinary
+ * chained syllables, a diphthong's second circle keeps its FULL border, so the
+ * two halves read as interlocking circles rather than one occluding the other.
+ * The arc of the right circle that its left partner would otherwise cut off is
+ * redrawn on top.
  */
+export interface DiphthongLink {
+  layer: number
+  partner: number
+}
+
 export function renderLayers(
   layers: Scene[],
   discs: Circle[],
   opts: RenderOptions = {},
+  links: DiphthongLink[] = [],
 ): string {
   const strokeWidth = opts.strokeWidth ?? 3
   const padding = opts.padding ?? 8
@@ -228,6 +249,35 @@ export function renderLayers(
 
   const defs: string[] = []
   const body: string[] = []
+
+  // Split-diphthong border completion (SPEC §5.5): redraw the arc of each right
+  // circle that its left partner overlaps. Over a filled partner the arc is
+  // subtracted from the fill (negative space that shows the background through),
+  // keyed by the partner's layer; over an unfilled partner it's a black stroke
+  // drawn on top.
+  const diphCutsByLayer = new Map<number, string[]>()
+  const diphOverlays: string[] = []
+  for (const link of links) {
+    const a = discs[link.layer]
+    const partner = discs[link.partner]
+    if (!a || !partner) continue
+    const d = Math.hypot(a.cx - partner.cx, a.cy - partner.cy)
+    if (d >= a.r + partner.r || d <= Math.abs(a.r - partner.r)) continue // no proper intersection
+    const arc = arcInsideNode(a, partner, d)
+    const partnerFilled = layers[link.partner]?.fills.some(
+      (f) => f.cx === partner.cx && f.cy === partner.cy && f.r === partner.r,
+    )
+    if (partnerFilled) {
+      const cut = strokeShape(arc, `stroke="black" stroke-width="${strokeWidth}"`)
+      const list = diphCutsByLayer.get(link.partner) ?? []
+      list.push(cut)
+      diphCutsByLayer.set(link.partner, list)
+    } else {
+      diphOverlays.push(
+        strokeShape(arc, `stroke="black" stroke-width="${strokeWidth}" stroke-linecap="round"`),
+      )
+    }
+  }
 
   layers.forEach((layer, li) => {
     // Erase mask: this layer disappears under every earlier syllable disc.
@@ -268,6 +318,8 @@ export function renderLayers(
           cuts.push(markShape(m, 'black', windowGap))
         }
       }
+      // A diphthong's right-circle border, subtracted from this (filled) partner.
+      for (const c of diphCutsByLayer.get(li) ?? []) cuts.push(c)
       const id = `${prefix}-fill-${li}-${fi}`
       const base = f.clipTo
         ? `<circle cx="${f.clipTo.cx}" cy="${f.clipTo.cy}" r="${f.clipTo.r}" fill="white"/>`
@@ -308,6 +360,10 @@ export function renderLayers(
     body.push(...rims)
     body.push('</g>')
   })
+
+  // Diphthong border arcs over unfilled partners are drawn on top; the filled
+  // case was already subtracted from the partner's fill above.
+  body.push(...diphOverlays)
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.minX} ${b.minY} ${width} ${height}">` +

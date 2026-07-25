@@ -39,7 +39,7 @@ export function renderWordSvg(
       seed: seed === 0 ? undefined : seed,
       startIndicator,
     })
-    const svg = renderLayers(layout.layers, layout.discs, { idPrefix })
+    const svg = renderLayers(layout.layers, layout.discs, { idPrefix }, layout.diphthongLinks)
     const viewBoxMatch = svg.match(/viewBox="([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)"/)
     const [minX, minY, width, height] = viewBoxMatch!.slice(1).map(Number)
     const inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))
