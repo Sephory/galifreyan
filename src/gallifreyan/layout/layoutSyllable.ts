@@ -10,20 +10,22 @@ import {
   pickIntersectionPoint,
   templatesEqual,
 } from './consonantTemplates'
+import { LINE_CLEARANCE, MARK_CLEARANCE, lineNearMiss } from './clearance'
 import {
   Segment,
   Vec,
   clockAngle,
   clockToMath,
+  dist,
   isInside,
   segmentIntersection,
   segmentPointDistance,
 } from './geom'
-import { addConsonantMarks } from './marks'
+import { PlacedMark, addConsonantMarks, requiredMarkRadius } from './marks'
 import type { Rng } from './rng'
 import { Scene, emptyScene, mergeScenes } from './sceneTypes'
 import { validateConsonant } from './validate'
-import { VowelFrame, buildVowelFrame } from './vowelFrame'
+import { VowelFrame, addFrameMarks, buildVowelFrame } from './vowelFrame'
 
 export interface ConsonantPlacement {
   consonant: Consonant
@@ -36,7 +38,14 @@ export interface SyllableUnit {
   frame: VowelFrame
   placements: ConsonantPlacement[]
   scene: Scene
+  /** consonant marks with their host lines, for clearance verification */
+  markPlacements: PlacedMark[]
+  /** rigor tier the layout was achieved at (0 = full clearances) */
+  rigor: Rigor
 }
+
+/** 0 = full clearances; 1 = reduced gaps; 2 = topological validity only. */
+export type Rigor = 0 | 1 | 2
 
 const START_WEDGE_DEG = 24 // reserved around 12 o'clock for the start indicator
 const ANGLE_STEP_DEG = 3
@@ -58,7 +67,7 @@ export interface LayoutSyllableOptions {
 
 export function layoutSyllable(
   consonants: Consonant[],
-  vowel: Vowel,
+  vowel: Vowel | null,
   cx: number,
   cy: number,
   rng: Rng,
@@ -67,42 +76,97 @@ export function layoutSyllable(
   // Consonants are placed greedily; a long chord placed early can deadlock a
   // later consonant (no crossing-free position left). Restart the whole
   // syllable with fresh seeded draws when that happens. Dense clusters get a
-  // much larger budget — each restart costs well under a millisecond and the
-  // search is deterministic either way.
-  const maxRestarts = 40 + consonants.length ** 2 * (consonants.length >= 5 ? 25 : 10)
+  // much larger budget — each restart costs around a millisecond and the
+  // search is deterministic either way; 5+-consonant syllables genuinely
+  // need the depth (/stɹɛŋθs/ regularly consumes over a thousand restarts).
+  const maxRestarts = 40 + consonants.length ** 2 * (consonants.length >= 5 ? 45 : 10)
+  // Direction strategy ladder: if one direction distribution exhausts the
+  // whole budget, rerun with the other. The disc pinned to the bottom half
+  // is where the rail/ladder heuristics work best, so the densest clusters
+  // lead with it; everything else leads with the free/targeted distribution.
+  const hasInner = consonants.some(
+    (c) => PLACE_TEMPLATES[c.place].intersection === 'inner',
+  )
+  const modes: DirMode[] = !hasInner
+    ? ['auto']
+    : consonants.length >= 5
+      ? ['bottom', 'auto']
+      : ['auto', 'bottom']
   let lastError: LayoutError | null = null
-  for (let restart = 0; restart < maxRestarts; restart++) {
-    try {
-      return layoutSyllableOnce(consonants, vowel, cx, cy, rng, restart, opts)
-    } catch (e) {
-      if (e instanceof LayoutError) {
-        lastError = e
-        continue
+  for (const dirMode of modes) {
+    for (let restart = 0; restart < maxRestarts; restart++) {
+      // Graduated rigor: hold out for full clearances first, relax when the
+      // budget runs low, and finally accept anything topologically valid — a
+      // syllable never fails for aesthetics alone. The stricter phases scale
+      // with cluster size: dense syllables need real search time, while a
+      // single consonant on a hard frame (heavy marks + traversing lines)
+      // should escalate quickly instead of re-running hopeless sweeps.
+      const phase = Math.min(Math.ceil(maxRestarts * 0.3), 8 + consonants.length * 4)
+      const rigor: Rigor = restart < phase ? 0 : restart < phase * 2 ? 1 : 2
+      try {
+        return layoutSyllableOnce(consonants, vowel, cx, cy, rng, restart, rigor, dirMode, opts)
+      } catch (e) {
+        if (e instanceof LayoutError) {
+          lastError = e
+          continue
+        }
+        throw e
       }
-      throw e
     }
   }
   throw lastError ?? new LayoutError('Syllable layout failed')
 }
 
+/** How the inner circle's direction is drawn for a restart. */
+type DirMode = 'auto' | 'bottom'
+
 function layoutSyllableOnce(
   consonants: Consonant[],
-  vowel: Vowel,
+  vowel: Vowel | null,
   cx: number,
   cy: number,
   rng: Rng,
   restart = 0,
+  rigor: Rigor = 0,
+  dirMode: DirMode = 'auto',
   opts: LayoutSyllableOptions = {},
 ): SyllableUnit {
-  const frame = buildVowelFrame(vowel, cx, cy, rng)
+  // The disc direction is an aesthetic freedom (SPEC §6), but inner-place
+  // consonants must put their intersections inside the disc, and reading
+  // order pins them to their angular window — aim the disc at their mean
+  // reading position, mapped into [90°, 270°] so the disc sector never gets
+  // clipped by the 12 o'clock wedge. Every third restart draws a fully
+  // uniform direction instead, so mistuned targeting can't starve the
+  // search. Syllables without inner-place consonants are always uniform.
+  const innerIdxs = consonants
+    .map((c, i) => (PLACE_TEMPLATES[c.place].intersection === 'inner' ? i : -1))
+    .filter((i) => i >= 0)
+  let dirOverride: number | undefined
+  if (dirMode === 'bottom') {
+    dirOverride = clockToMath(((180 + (rng() - 0.5) * 90) * Math.PI) / 180)
+  } else if (innerIdxs.length > 0 && restart % 3 !== 2) {
+    const meanFrac =
+      innerIdxs.reduce((s, i) => s + i + 0.5, 0) / innerIdxs.length / consonants.length
+    const clockDeg = 90 + meanFrac * 180 + (rng() - 0.5) * 90
+    dirOverride = clockToMath((clockDeg * Math.PI) / 180)
+  }
+  const frame = buildVowelFrame(vowel, cx, cy, rng, dirOverride)
   const scene = emptyScene()
   mergeScenes(scene, frame.scene)
+  // A vowel-less "empty" syllable carries consonants that were peeled off an
+  // over-dense syllable (see layoutWord); its errors name it, not a vowel.
+  const vlabel = vowel ? `vowel /${vowel.ipa}/` : 'empty syllable'
 
   // The start indicator hangs from 12 o'clock (SPEC §3); when reserved, no
   // consonant line may pass through its zone.
   const tickZone: Segment | null = opts.reserveTick
     ? { x1: cx, y1: cy - frame.outer.r, x2: cx, y2: cy - frame.outer.r + 20 }
     : null
+  if (tickZone && frameViolatesTick(frame, tickZone)) {
+    throw new LayoutError(
+      `${vowel ? `Vowel /${vowel.ipa}/` : 'Empty syllable'} frame blocks the start-indicator zone`,
+    )
+  }
   const violatesTick = (geometry: ConsonantGeometry): boolean => {
     if (!tickZone) return false
     for (const line of geometry.lines) {
@@ -117,7 +181,13 @@ function layoutSyllableOnce(
     return false
   }
 
+  layoutTrace?.push(
+    `[r${restart} rigor${rigor} dir${Math.round(
+      (clockAngle(frame.outer, { x: frame.inner.cx, y: frame.inner.cy }) * 180) / Math.PI,
+    )}]`,
+  )
   const placements: ConsonantPlacement[] = []
+  const markPlacements: PlacedMark[] = []
   const n = consonants.length
   if (n > 0) {
     const span = 360 - START_WEDGE_DEG * 2
@@ -137,7 +207,7 @@ function layoutSyllableOnce(
       }
       if (degs.length === 0) {
         throw new LayoutError(
-          `No feasible angle for /${c.ipa}/ (${c.place}) on vowel /${vowel.ipa}/`,
+          `No feasible angle for /${c.ipa}/ (${c.place}) on ${vlabel}`,
         )
       }
       return degs
@@ -243,7 +313,7 @@ function layoutSyllableOnce(
     const results: Array<{ geometry: ConsonantGeometry; clockDeg: number } | null> =
       consonants.map(() => null)
     const placedLines: PlacedLine[] = []
-    const placedXs: Vec[] = []
+    const placedXs: PlacedX[] = []
 
     for (const idx of order) {
       const consonant = consonants[idx]
@@ -282,15 +352,15 @@ function layoutSyllableOnce(
 
       const rail = railPlans.get(idx)
       const railResult = rail
-        ? placeRailConsonant(consonant, rail, target, lower, upper, frame, placedLines, rng)
+        ? placeRailConsonant(consonant, rail, target, lower, upper, frame, placedLines, placedXs, rigor, rng)
         : null
       const sharedResult = railResult
         ? null
-        : placeSharedConsonant(consonant, lower, upper, target, frame, placedLines, placedXs, rng)
+        : placeSharedConsonant(consonant, lower, upper, target, frame, placedLines, placedXs, rigor, rng)
       let result =
         railResult ??
         sharedResult ??
-        placeConsonant(consonant, candidates, frame, placedLines, rng, avoidArc)
+        placeConsonant(consonant, candidates, frame, placedLines, placedXs, rigor, rng, avoidArc)
       if (result && violatesTick(result.geometry)) result = null
       layoutTrace?.push(
         `${consonant.ipa}[${Math.round(lower)},${Math.round(upper)}]t${Math.round(target)}` +
@@ -301,7 +371,7 @@ function layoutSyllableOnce(
       if (!result) {
         throw new LayoutError(
           `Cannot place /${consonant.ipa}/ (${consonant.place}) between ` +
-            `${Math.round(lower)}° and ${Math.round(upper)}° for vowel /${vowel.ipa}/`,
+            `${Math.round(lower)}° and ${Math.round(upper)}° for ${vlabel}`,
         )
       }
       assigned[idx] = result.clockDeg
@@ -312,17 +382,79 @@ function layoutSyllableOnce(
           placedLines.push({ seg, template: templates[li] })
         }
       })
-      placedXs.push(result.geometry.intersection)
+      placedXs.push({ p: result.geometry.intersection, markR: requiredMarkRadius(consonant) })
     }
 
     consonants.forEach((consonant, i) => {
       const result = results[i]!
       placements.push({ consonant, geometry: result.geometry, clockDeg: result.clockDeg })
-      addConsonantScene(scene, consonant, result.geometry, rng)
+      result.geometry.lines.forEach((line, li) => {
+        // A shared line is already in the scene from its first consonant.
+        if (li !== result.geometry.sharedIndex) scene.strokes.push({ kind: 'line', ...line })
+      })
+    })
+    // Marks go in after ALL lines so clearance scoring sees the complete
+    // stroke picture; a mark that cannot clear throws and restarts the
+    // syllable (unless rigor is exhausted, when the least-bad spot is taken).
+    // Frame marks first — they are confined to the inner boundary, so they
+    // get first pick; at-intersection manner marks are reserved ahead.
+    addFrameMarks(vowel, frame, scene, rng, {
+      lenient: rigor === 2,
+      tickZone: tickZone ?? undefined,
+      reserved: placedXs
+        .filter((x) => x.markR > 0)
+        .map((x) => ({ cx: x.p.x, cy: x.p.y, r: x.markR })),
+    })
+    consonants.forEach((consonant, i) => {
+      markPlacements.push(
+        ...addConsonantMarks(scene, consonant, results[i]!.geometry, rng, rigor === 2),
+      )
+    })
+  } else {
+    addFrameMarks(vowel, frame, scene, rng, {
+      lenient: rigor === 2,
+      tickZone: tickZone ?? undefined,
     })
   }
 
-  return { frame, placements, scene }
+  return { frame, placements, scene, markPlacements, rigor }
+}
+
+/**
+ * The frame's own circles and marks may not sit under the start indicator
+ * (SPEC §3: the tick touches no other line or circle); a violating frame is
+ * redrawn by the restart loop.
+ */
+function frameViolatesTick(frame: VowelFrame, tickZone: Segment): boolean {
+  const outer = frame.outer
+  const samples = 4
+  for (let i = 0; i <= samples; i++) {
+    const p = {
+      x: tickZone.x1 + ((tickZone.x2 - tickZone.x1) * i) / samples,
+      y: tickZone.y1 + ((tickZone.y2 - tickZone.y1) * i) / samples,
+    }
+    for (const s of frame.scene.strokes) {
+      if (s.kind === 'line') continue
+      // The tick hangs off the outer circle by design — skip it.
+      if (s.kind === 'circle' && s.cx === outer.cx && s.cy === outer.cy && s.r === outer.r) continue
+      if (Math.abs(Math.hypot(s.cx - p.x, s.cy - p.y) - s.r) < 9) return true
+    }
+    for (const m of frame.scene.marks) {
+      if (Math.hypot(m.cx - p.x, m.cy - p.y) - m.r < 9) return true
+    }
+    for (const f of frame.scene.fills) {
+      if (f.cx === outer.cx && f.cy === outer.cy && f.r === outer.r) {
+        // A filled outer circle is the edge the tick hangs from, but its
+        // holes trace the inner circle's boundary — keep clear of those.
+        for (const h of f.holes ?? []) {
+          if (Math.abs(Math.hypot(h.cx - p.x, h.cy - p.y) - h.r) < 9) return true
+        }
+        continue
+      }
+      if (Math.hypot(f.cx - p.x, f.cy - p.y) - f.r < 9) return true
+    }
+  }
+  return false
 }
 
 interface PlacedLine {
@@ -330,9 +462,56 @@ interface PlacedLine {
   template: LineTemplate
 }
 
+/** A placed intersection with the radius its at-intersection mark needs. */
+interface PlacedX {
+  p: Vec
+  markR: number
+}
+
 interface RailPlan {
   firstIdeal: number
   spanDeg: number
+}
+
+/**
+ * Quality rejections beyond phantom crossings: near-miss line spacing and
+ * reserved space around intersections that carry at-intersection marks.
+ * `placedSegs` must already exclude a shared partner line — it legitimately
+ * hosts the new intersection.
+ */
+function qualityRejected(
+  geometry: ConsonantGeometry,
+  markR: number,
+  placedSegs: Segment[],
+  placedXs: PlacedX[],
+  frame: VowelFrame,
+  rigor: Rigor,
+): boolean {
+  if (rigor === 2) return false
+  const lineGap = rigor === 0 ? LINE_CLEARANCE : 2
+  const markGap = rigor === 0 ? MARK_CLEARANCE : 1
+  const newLines = geometry.lines.filter((_, i) => i !== geometry.sharedIndex)
+  for (const line of newLines) {
+    if (lineNearMiss(line, placedSegs, lineGap)) return true
+    for (const x of placedXs) {
+      if (x.markR > 0 && segmentPointDistance(line, x.p) < x.markR + markGap) return true
+    }
+  }
+  const X = geometry.intersection
+  if (markR > 0) {
+    for (const seg of placedSegs) {
+      if (segmentPointDistance(seg, X) < markR + markGap) return true
+    }
+    // The mark drawn around X may not straddle the frame's circle paths.
+    const inner = frame.inner
+    const outer = frame.outer
+    if (Math.abs(dist(X, { x: inner.cx, y: inner.cy }) - inner.r) < markR + markGap) return true
+    if (Math.abs(dist(X, { x: outer.cx, y: outer.cy }) - outer.r) < markR + markGap) return true
+  }
+  for (const x of placedXs) {
+    if (dist(X, x.p) < markR + x.markR + markGap) return true
+  }
+  return false
 }
 
 /**
@@ -348,9 +527,12 @@ function placeRailConsonant(
   maxDeg: number,
   frame: VowelFrame,
   placedLines: PlacedLine[],
+  placedXs: PlacedX[],
+  rigor: Rigor,
   rng: Rng,
 ): { geometry: ConsonantGeometry; clockDeg: number } | null {
   const template = PLACE_TEMPLATES[consonant.place]
+  const markR = requiredMarkRadius(consonant)
   const R = frame.outer.r
   const bisectorClock = ((rail.firstIdeal + rail.spanDeg / 2) * Math.PI) / 180
   const bisectorMath = clockToMath(bisectorClock)
@@ -362,22 +544,44 @@ function placeRailConsonant(
     const depth = R * Math.cos(halfArc)
     const delta = Math.abs(targetRad - bisectorClock)
     const cos = Math.cos(delta)
-    if (cos < 0.3) continue
+    if (cos < 0.3) {
+      layoutTrace?.push(`rail:cos${cos.toFixed(2)}`)
+      continue
+    }
     const radius = depth / cos
-    if (radius < R * 0.2 || radius > R * 0.9) continue
+    if (radius < R * 0.2 || radius > R * 0.9) {
+      layoutTrace?.push(`rail:radius${Math.round(radius)}`)
+      continue
+    }
     const rayMath = clockToMath(targetRad)
     const X: Vec = {
       x: frame.outer.cx + radius * Math.cos(rayMath),
       y: frame.outer.cy + radius * Math.sin(rayMath),
     }
-    if (isInside(frame.inner, X, -5)) continue // must be in the ring
+    if (isInside(frame.inner, X, -5)) {
+      layoutTrace?.push('rail:inInner')
+      continue // must be in the ring
+    }
     const phi = bisectorMath + Math.PI / 2
 
     for (let attempt = 0; attempt < 8; attempt++) {
       const geometry = buildConsonantWithFixedLine(template, X, phi, frame, rng)
-      if (!geometry) break
-      if (validateConsonant(consonant.place, geometry, frame).length !== 0) continue
-      if (crossesAny(geometry.lines, placedLines.map((l) => l.seg))) continue
+      if (!geometry) {
+        layoutTrace?.push('rail:noGeom')
+        break
+      }
+      if (validateConsonant(consonant.place, geometry, frame).length !== 0) {
+        layoutTrace?.push('rail:invalid')
+        continue
+      }
+      if (crossesAny(geometry.lines, placedLines.map((l) => l.seg))) {
+        layoutTrace?.push('rail:cross')
+        continue
+      }
+      if (qualityRejected(geometry, markR, placedLines.map((l) => l.seg), placedXs, frame, rigor)) {
+        layoutTrace?.push('rail:quality')
+        continue
+      }
       return { geometry, clockDeg: clampedTarget }
     }
   }
@@ -396,10 +600,12 @@ function placeSharedConsonant(
   targetDeg: number,
   frame: VowelFrame,
   placedLines: PlacedLine[],
-  placedXs: Vec[],
+  placedXs: PlacedX[],
+  rigor: Rigor,
   rng: Rng,
 ): { geometry: ConsonantGeometry; clockDeg: number } | null {
   const placeTemplate = PLACE_TEMPLATES[consonant.place]
+  const markR = requiredMarkRadius(consonant)
   // Most recently placed lines first — sharing with a neighbor reads best.
   // Prefer reusing a disc-transiting line (its template is not 'must-not'):
   // that adds no new line through the inner disc, leaving room for
@@ -434,7 +640,7 @@ function placeSharedConsonant(
         const deg = (clockAngle(frame.outer, X) * 180) / Math.PI
         if (deg < minDeg || deg > maxDeg) continue
         if (Math.abs(deg - targetDeg) > 110) continue
-        if (placedXs.some((p) => Math.hypot(p.x - X.x, p.y - X.y) < 13)) continue
+        if (placedXs.some((x) => Math.hypot(x.p.x - X.x, x.p.y - X.y) < 13)) continue
         valid.push({ X, deg })
       }
       valid.sort((a, b) => Math.abs(a.deg - targetDeg) - Math.abs(b.deg - targetDeg))
@@ -447,9 +653,9 @@ function placeSharedConsonant(
         const geometry: ConsonantGeometry = { lines, intersection: X, sharedIndex }
         if (validateConsonant(consonant.place, geometry, frame).length !== 0) continue
         // The new line may cross only its shared partner (at X).
-        if (crossesAny([other, other], placedLines.filter((l) => l !== placed).map((l) => l.seg))) {
-          continue
-        }
+        const otherSegs = placedLines.filter((l) => l !== placed).map((l) => l.seg)
+        if (crossesAny([other, other], otherSegs)) continue
+        if (qualityRejected(geometry, markR, otherSegs, placedXs, frame, rigor)) continue
         return { geometry, clockDeg: deg }
       }
     }
@@ -485,9 +691,12 @@ function placeConsonant(
   candidates: number[],
   frame: VowelFrame,
   placedLines: PlacedLine[],
+  placedXs: PlacedX[],
+  rigor: Rigor,
   rng: Rng,
   avoidArc: [number, number] | null = null,
 ): { geometry: ConsonantGeometry; clockDeg: number } | null {
+  const markR = requiredMarkRadius(consonant)
   // Cycle through radius preferences so neighboring ring chords can nest at
   // different depths instead of interleaving (which would cross).
   const RADIUS_BIASES = [0.8, 0.3, 0.55, 0.95, 0.15, 0.7, 0.4, 0.9, 0.25, 0.6, 0.85, 0.45]
@@ -509,6 +718,7 @@ function placeConsonant(
       // consonants must not cross, or the crossing reads as a phantom one.
       if (crossesAny(geometry.lines, placedLines.map((l) => l.seg))) continue
       if (avoidArc && entersArc(geometry, frame, avoidArc)) continue
+      if (qualityRejected(geometry, markR, placedLines.map((l) => l.seg), placedXs, frame, rigor)) continue
       return { geometry, clockDeg: deg }
     }
   }
@@ -522,19 +732,6 @@ function crossesAny(lines: [Segment, Segment], placed: Segment[]): boolean {
     }
   }
   return false
-}
-
-function addConsonantScene(
-  scene: Scene,
-  consonant: Consonant,
-  geometry: ConsonantGeometry,
-  rng: Rng,
-): void {
-  geometry.lines.forEach((line, i) => {
-    // A shared line is already in the scene from its first consonant.
-    if (i !== geometry.sharedIndex) scene.strokes.push({ kind: 'line', ...line })
-  })
-  addConsonantMarks(scene, consonant, geometry, rng)
 }
 
 export { PLACE_TEMPLATES }

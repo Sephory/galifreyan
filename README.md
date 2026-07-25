@@ -37,6 +37,10 @@ field with a live preview. Or switch to **IPA** mode and type dotted IPA
 directly (e.g. `kəm.pæn.jən`). *Add to canvas* places the word as a shape you
 can move, resize (aspect-locked), and export via tldraw's SVG/PNG export.
 
+The **Start indicator** checkbox adds the optional start-angle tick (SPEC §3)
+at 12 o'clock of the first circle; it is off by default, which also frees the
+layout from reserving that zone.
+
 Words render deterministically: the same IPA always produces the same glyph
 (seeded from the IPA string).
 
@@ -50,6 +54,7 @@ src/gallifreyan/          framework-agnostic engine (no React)
     vowelFrame.ts           SPEC §5: circle pair + fills = the vowel
     consonantTemplates.ts   SPEC §4.2: the 11 place-of-articulation templates
     marks.ts                SPEC §4.3–4.4: manner marks, voiceless dots
+    clearance.ts            spacing rules between marks, lines, and circles
     layoutSyllable.ts       clockwise slot assignment from 12 o'clock
     layoutWord.ts           chaining, diphthong split, start indicator
     validate.ts             topological invariant checks
@@ -66,10 +71,22 @@ laid out with shared lines (SPEC §4.1): several consonants can ride one
 "rail" chord or reuse a disc-crossing line, with displaced manner marks and
 voiceless dots always kept on a line unique to their consonant.
 
+Layout quality is clearance-driven: marks (plosive circles, nasal dots,
+voiceless triplets, the vowel's third circle and rounding dots) scan
+deterministic candidate grids and take a spot that clears all other ink,
+lines keep near-miss spacing away from their endpoints, and intersections
+that carry at-intersection marks reserve room for them. A syllable retries
+with fresh seeded draws until those clearances hold, relaxing them in two
+graduated steps only when the restart budget runs low — so pathological
+clusters still render instead of failing. Filled vowel circles draw a
+never-masked boundary stroke (SPEC §6), so line ends and occlusion windows
+stop cleanly at the silhouette.
+
 ## Known limitations
 
 - One word at a time; sentence layout is an open design area (SPEC §9).
 - Stress, tone, and length are unwritten (SPEC §9).
 - Words not in CMUdict need manual IPA.
-- Extremely dense syllables may omit the (optional) start-angle indicator when
-  no line-free zone survives at 12 o'clock.
+- The start-angle indicator is off by default (toggle in the input panel);
+  even when enabled, extremely dense syllables may omit it when no line-free
+  zone survives at 12 o'clock.

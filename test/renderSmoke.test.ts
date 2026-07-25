@@ -13,13 +13,18 @@ describe('vowel frame rendering', () => {
     mkdirSync(outDir, { recursive: true })
     for (const [ipa, vowel] of VOWELS) {
       const rng = makeRng(hashString(ipa))
-      const frame = buildVowelFrame(vowel, 0, 0, rng)
-      const svg = sceneToSvg(frame.scene, { idPrefix: 'v' })
+      // Vowel-only syllable: the frame plus its third circle / rounding dots.
+      const unit = layoutSyllable([], vowel, 0, 0, rng)
+      const svg = sceneToSvg(unit.scene, { idPrefix: 'v' })
       expect(svg).toContain('<svg')
       expect(svg).toContain('circle')
       // Windows model sanity: filled rows must produce a fill disc
       if (['close', 'nearClose'].includes(vowel.height)) {
-        expect(frame.scene.fills.length).toBeGreaterThan(0)
+        expect(unit.scene.fills.length).toBeGreaterThan(0)
+      }
+      // SPEC §5.3: third-circle rows must actually carry the third circle.
+      if (['nearClose', 'closeMid', 'openMid', 'nearOpen'].includes(vowel.height)) {
+        expect(unit.frame.third, `${ipa} third circle`).toBeDefined()
       }
       writeFileSync(`${outDir}/${vowel.height}-${vowel.backness}${vowel.rounded ? '-r' : ''}.svg`, svg)
     }

@@ -1,0 +1,442 @@
+/* Gallifreyan — "drafting plate for an alien alphabet"
+   A warm technical-drawing surface: compass-guide rings behind the glyph,
+   phonetic notation set as specimen data, one brass tick for the 12 o'clock
+   reading origin. */
+
+:root {
+  --paper: #e9e7de;
+  --panel: #f3f1ea;
+  --ink: #191b1a;
+  --ink-soft: #5c5f58;
+  --line: #cdcabd;
+  --field: #123a38;
+  --accent: #2f7a6f;
+  --accent-ink: #f3f1ea;
+  --mark: #c58a2e;
+  --danger: #9b3b32;
+
+  --font-display: 'Syne', system-ui, sans-serif;
+  --font-body: 'Hanken Grotesk', system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+
+  --radius: 14px;
+  --shadow: 0 1px 0 rgba(25, 27, 26, 0.04), 0 18px 40px -28px rgba(18, 58, 56, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ---- Layout scaffold -------------------------------------------------- */
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  padding: clamp(20px, 5vw, 56px) 20px 72px;
+}
+
+.page__inner {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* ---- Masthead --------------------------------------------------------- */
+
+.masthead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+}
+
+.wordmark {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.7rem, 6vw, 2.4rem);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5ch;
+}
+
+.wordmark__mark {
+  width: 0.62em;
+  height: 0.62em;
+  border: 2.5px solid var(--accent);
+  border-radius: 50%;
+  position: relative;
+  flex: none;
+}
+
+.wordmark__mark::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 2.5px;
+  height: 5px;
+  background: var(--mark);
+  transform: translateX(-50%);
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin: 0 0 8px;
+}
+
+.navlink {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+  padding-bottom: 3px;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.15s;
+}
+
+.navlink:hover {
+  border-color: var(--accent);
+}
+
+.lede {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--ink-soft);
+}
+
+/* ---- Panel (input card) ---------------------------------------------- */
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ---- Segmented mode toggle ------------------------------------------- */
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.segmented label {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  color: var(--ink-soft);
+  transition: background 0.15s, color 0.15s;
+}
+
+.segmented label:has(input:checked) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+
+/* ---- Fields ----------------------------------------------------------- */
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.field--mono {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
+
+.field::placeholder {
+  color: color-mix(in srgb, var(--ink-soft) 70%, transparent);
+}
+
+.field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* ---- Buttons ---------------------------------------------------------- */
+
+.btn {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, black);
+  border-color: color-mix(in srgb, var(--accent) 88%, black);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn--push {
+  margin-left: auto;
+}
+
+.btn:focus-visible,
+.navlink:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+
+/* ---- Stage (the dial that holds the glyph) --------------------------- */
+
+.stage {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 28px 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 220px;
+  /* faint concentric compass guides */
+  background-image: repeating-radial-gradient(
+    circle at 50% 54%,
+    transparent 0 26px,
+    color-mix(in srgb, var(--ink) 5%, transparent) 26px 27px
+  );
+}
+
+.stage__svg {
+  width: min(88%, 460px);
+  display: flex;
+  justify-content: center;
+}
+
+.stage__svg svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.stage__placeholder {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+/* ---- Notes / feedback ------------------------------------------------- */
+
+.note {
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.note--error {
+  color: var(--danger);
+}
+
+.note--warn {
+  color: var(--mark);
+}
+
+.note--ok {
+  color: var(--accent);
+}
+
+.note code,
+.note strong {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+/* ---- Actions bar ------------------------------------------------------ */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ---- Floating panel over the tldraw canvas --------------------------- */
+
+.panel--floating {
+  margin: 10px;
+  min-width: 340px;
+  max-width: 420px;
+  pointer-events: all;
+  font-size: 0.9rem;
+  padding: 14px;
+  gap: 10px;
+}
+
+.panel--floating .stage {
+  min-height: 0;
+  padding: 14px 12px;
+}
+
+.panel--floating .stage__svg {
+  width: auto;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+/* ---- Mobile ----------------------------------------------------------- */
+
+@media (max-width: 520px) {
+  .page__inner {
+    gap: 22px;
+  }
+
+  /* The wordmark + nav don't share a row on a phone; stack them and float the
+     section link up top like a back/forward control. */
+  .masthead {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .navlink {
+    order: -1;
+  }
+
+  /* Roomier tap targets. */
+  .btn {
+    padding: 11px 16px;
+  }
+
+  .field {
+    padding: 12px;
+  }
+
+  .segmented label {
+    padding: 8px 14px;
+  }
+
+  .stage {
+    padding: 22px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

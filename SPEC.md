@@ -83,6 +83,30 @@ These colors are a legend only — they are never drawn in real text:
 - **Vowel-only syllables** (no onset or coda) are simply a syllable circle
   with no consonant lines — since the circle pair itself is the vowel glyph
   (§1, §5), nothing else is needed.
+- **Empty (consonant-carrier) syllables.** When a syllable carries more
+  consonants than can be rendered legibly on a single circle, the overflow
+  consonants move into an **empty syllable** — a syllable circle with **no
+  vowel**, marked by filling **both** the outer and inner circle (a solid
+  disc). Both-filled is unambiguous: a real vowel never fills both (§5.3), so a
+  solid circle reads as "consonants only, no vowel here." The carried
+  consonants are drawn on it exactly as on any circle — clockwise from
+  12 o'clock (§4) — showing through occlusion windows in the fill (§6). It
+  bears no third circle and no vowel marks. Because the disc is solid, the
+  **inner circle is drawn as a white (negative) ring** so it stays
+  identifiable against the fill (§6); it is simply **contained** (an empty
+  syllable has no backness, so its exact position is a free aesthetic choice).
+  - **What may move, and where.** Only consonants at the **edges** of the
+    original syllable move, and they keep their reading order: a **prefix of
+    the onset** (from the front) moves into an empty circle inserted **before**
+    the syllable; a **suffix of the coda** (from the back) into an empty circle
+    inserted **after** it. Interior consonants never move. In /wɔlts/ (onset
+    /w/, coda /l t s/) a renderer may carry off /s/, or /ts/, or /w/ — but
+    never /l/ alone.
+  - The empty circles **chain like any other syllable** (§2): the before-circle
+    is read first, then the main syllable, then the after-circle, which
+    reproduces the original phoneme order across the chain. Empty syllables are
+    a rendering fallback, not a spelling choice — a renderer moves as few
+    consonants as it must, and only when a syllable will not otherwise fit.
 
 ## 4. Consonants
 
@@ -203,9 +227,12 @@ three circles participate:
 
 ### 5.3 Height (fill state + third circle)
 
-Only one circle is ever filled. "Outer circle filled" fills the outer circle
-**except the inner circle's interior**, which stays open — producing the
-chart's donut (central), tangent-cutout (front), and crescent (back) looks.
+Only one circle is ever filled **in a vowel**. "Outer circle filled" fills the
+outer circle **except the inner circle's interior**, which stays open —
+producing the chart's donut (central), tangent-cutout (front), and crescent
+(back) looks. (Filling **both** circles is reserved for the vowel-less empty
+syllable of §3; that both-filled state is precisely what marks a circle as
+carrying no vowel.)
 
 | IPA row              | Fill                    | Third circle |
 | -------------------- | ----------------------- | ------------ |
@@ -247,6 +274,11 @@ exist.
   cross a filled region their stroke simply inverts to white at its exact
   width (e.g. a close vowel's inner circle appears as a white ring in the
   black disc).
+- **Filled circles keep a stroked boundary.** A filled circle (and the hole a
+  filled outer circle leaves at the inner circle) draws its boundary as a
+  stroke that is **never masked or windowed**: line ends stop at the ring
+  instead of poking past it, and occlusion windows notch the fill but leave
+  the silhouette intact.
 - **Word chaining** is rendered by z-order: each syllable circle is drawn
   beneath its predecessor, with the first syllable fully unobstructed (§2).
 - **Geometric freedom.** Because the encoding is attribute-based, exact line

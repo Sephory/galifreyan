@@ -1,5 +1,5 @@
 import type { Circle } from '../layout/geom'
-import type { MarkNode, Scene, StrokeNode } from '../layout/sceneTypes'
+import type { DiscNode, MarkNode, Scene, StrokeNode } from '../layout/sceneTypes'
 
 export interface RenderOptions {
   strokeWidth?: number
@@ -62,6 +62,116 @@ function strokeShape(s: StrokeNode, attrs: string): string {
     case 'arc':
       return `<path d="${arcPath(s.cx, s.cy, s.r, s.startAngle, s.endAngle)}" fill="none" ${attrs}/>`
   }
+}
+
+/**
+ * Boundary rims for a filled disc: a filled circle keeps a crisp stroke on
+ * its silhouette that is never masked — line ends stop at the ring instead of
+ * poking past it, and occlusion-window bands notch the fill but not its
+ * boundary. Holes get rims too; a clipped fill (back vowel crescent) rims
+ * both boundary arcs of the intersection region.
+ */
+/** Stroke the arc of circle `a` that lies inside circle `b`. */
+function arcInside(
+  a: { cx: number; cy: number; r: number },
+  b: { cx: number; cy: number; r: number },
+  d: number,
+  attrs: string,
+): string {
+  const toB = Math.atan2(b.cy - a.cy, b.cx - a.cx)
+  const cos = (d * d + a.r * a.r - b.r * b.r) / (2 * d * a.r)
+  const alpha = Math.acos(Math.max(-1, Math.min(1, cos)))
+  return `<path d="${arcPath(a.cx, a.cy, a.r, toB - alpha, toB + alpha)}" fill="none" ${attrs}/>`
+}
+
+function fillRims(f: DiscNode, attrs: string): string[] {
+  const rims: string[] = []
+  const clip = f.clipTo
+  let clipped = false
+  if (clip) {
+    const d = Math.hypot(f.cx - clip.cx, f.cy - clip.cy)
+    if (d + f.r > clip.r) {
+      clipped = true
+      // Boundary of the intersection region: the fill circle's arc inside
+      // the clip circle plus the clip circle's arc closing the region.
+      rims.push(arcInside(f, clip, d, attrs))
+      rims.push(arcInside(clip, f, d, attrs))
+    }
+  }
+  if (!clipped) {
+    rims.push(`<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="none" ${attrs}/>`)
+  }
+  for (const h of f.holes ?? []) {
+    // A hole poking past the silhouette (back vowel's inner circle) is
+    // bounded by it — rim only the arc inside, like the unfilled rendering.
+    const d = Math.hypot(h.cx - f.cx, h.cy - f.cy)
+    if (d + h.r > f.r) {
+      rims.push(arcInside(h, f, d, attrs))
+    } else {
+      rims.push(`<circle cx="${h.cx}" cy="${h.cy}" r="${h.r}" fill="none" ${attrs}/>`)
+    }
+  }
+  return rims
+}
+
+/**
+ * A line's window cut, restricted to the parts of the line that actually lie
+ * over the fill `f`. Cutting the whole segment would bleed the band across a
+ * hole's boundary wherever the line runs inside the hole near its rim (the
+ * fill on the far side gets eaten with no line to justify it). Each in-fill
+ * portion is extended past its ends so the window reaches through the
+ * boundary rim instead of stopping short in a black wedge: generously where
+ * the line leaves the fill circle entirely (no fill there, the overshoot is
+ * invisible) and by one band width at hole boundaries (fill continues on the
+ * far side, so the overshoot must stay small). Ends that stop inside the
+ * fill are left exact.
+ */
+function lineCutsForFill(
+  s: Extract<StrokeNode, { kind: 'line' }>,
+  f: DiscNode,
+  outerExt: number,
+  holeExt: number,
+): StrokeNode[] {
+  const dx = s.x2 - s.x1
+  const dy = s.y2 - s.y1
+  const len = Math.hypot(dx, dy)
+  if (len < 1e-6) return [s]
+  const ux = dx / len
+  const uy = dy / len
+  const at = (t: number) => ({ x: s.x1 + ux * t, y: s.y1 + uy * t })
+  const inHole = (t: number): boolean => {
+    const p = at(t)
+    return (f.holes ?? []).some((h) => Math.hypot(p.x - h.cx, p.y - h.cy) < h.r)
+  }
+  const filled = (t: number): boolean => {
+    const p = at(t)
+    const insideFill = Math.hypot(p.x - f.cx, p.y - f.cy) < f.r
+    const insideClip = !f.clipTo || Math.hypot(p.x - f.clipTo.cx, p.y - f.clipTo.cy) < f.clipTo.r
+    return insideFill && insideClip && !inHole(t)
+  }
+
+  const step = 1.5
+  const cuts: StrokeNode[] = []
+  const emit = (a: number, b: number): void => {
+    // Probe just past each side: still filled → exact butt; inside a hole →
+    // short extension through the rim; otherwise off the fill → generous.
+    const extFor = (t: number): number => (filled(t) ? 0 : inHole(t) ? holeExt : outerExt)
+    const pa = at(a - extFor(a - 2))
+    const pb = at(b + extFor(b + 2))
+    cuts.push({ ...s, x1: pa.x, y1: pa.y, x2: pb.x, y2: pb.y })
+  }
+  let runStart: number | null = null
+  for (let t = 0; t <= len + step / 2; t += step) {
+    const tt = Math.min(t, len)
+    if (filled(tt)) {
+      if (runStart === null) runStart = tt
+    } else if (runStart !== null) {
+      emit(runStart, tt - step)
+      runStart = null
+    }
+  }
+  if (runStart !== null) emit(runStart, len)
+  return cuts
 }
 
 function markShape(m: MarkNode, fill: string, extra = 0): string {
@@ -135,6 +245,8 @@ export function renderLayers(
     // Fills: negative (vowel-structural) strokes cut their exact path — a
     // white line with no halo; consonant strokes cut a wider window band and
     // are then drawn black through it; filled marks get annular windows.
+    const strokeAttrs = `stroke="black" stroke-width="${strokeWidth}" stroke-linecap="round"`
+    const rims: string[] = []
     const occluders = layers.slice(0, li + 1)
     layer.fills.forEach((f, fi) => {
       const cuts: string[] = []
@@ -144,7 +256,13 @@ export function renderLayers(
       for (const l of occluders) {
         for (const s of l.strokes) {
           const width = s.negative ? strokeWidth : bandWidth
-          cuts.push(strokeShape(s, `stroke="black" stroke-width="${width}"`))
+          const shapes =
+            s.kind === 'line' && !s.negative
+              ? lineCutsForFill(s, f, bandWidth * 2, bandWidth)
+              : [s]
+          for (const shape of shapes) {
+            cuts.push(strokeShape(shape, `stroke="black" stroke-width="${width}"`))
+          }
         }
         for (const m of l.marks) {
           cuts.push(markShape(m, 'black', windowGap))
@@ -158,6 +276,7 @@ export function renderLayers(
       body.push(
         `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black" mask="url(#${id})"/>`,
       )
+      rims.push(...fillRims(f, strokeAttrs))
     })
 
     // Negative strokes never paint over filled regions — but hole interiors
@@ -172,7 +291,6 @@ export function renderLayers(
             .join(''),
       )
       .join('')
-    const strokeAttrs = `stroke="black" stroke-width="${strokeWidth}" stroke-linecap="round"`
     const negatives = layer.strokes.filter((s) => s.negative)
     const positives = layer.strokes.filter((s) => !s.negative)
     if (fillCuts && negatives.length > 0) {
@@ -186,6 +304,8 @@ export function renderLayers(
     for (const s of positives) body.push(strokeShape(s, strokeAttrs))
 
     for (const m of layer.marks) body.push(markShape(m, 'black'))
+    // Fill boundary rims go last so nothing in the layer interrupts them.
+    body.push(...rims)
     body.push('</g>')
   })
 

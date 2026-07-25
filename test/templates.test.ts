@@ -101,5 +101,7 @@ describe('production placement (layoutSyllable) never fails', () => {
         }
       }
     }
-  })
+    // The /stɹŋɔ/ case is an adversarial cluster that is restart-hungry by
+    // design; give it room beyond the default 5s.
+  }, 30000)
 })

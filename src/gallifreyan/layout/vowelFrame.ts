@@ -1,5 +1,7 @@
 import type { Vowel } from '../types'
-import { Circle, dist, pointOnCircle } from './geom'
+import { MARK_CLEARANCE, discClearance } from './clearance'
+import { Circle, Segment, dist, pointOnCircle, segmentPointDistance } from './geom'
+import { LayoutError } from './consonantTemplates'
 import type { Rng } from './rng'
 import { Scene, emptyScene } from './sceneTypes'
 
@@ -20,7 +22,10 @@ export interface VowelFrame {
 }
 
 /** SPEC §5.2 — inner-circle center distance from outer center per backness. */
-function innerDistance(vowel: Vowel): number {
+function innerDistance(vowel: Vowel | null): number {
+  // An empty syllable (no vowel) has no backness; seat its inner circle
+  // central-style, giving consonant intersections the most room.
+  if (vowel === null) return (OUTER_R - INNER_R) * 0.5
   switch (vowel.backness) {
     case 'front':
       return OUTER_R - INNER_R // internally tangent
@@ -60,19 +65,19 @@ function heightSpec(vowel: Vowel): {
  * centered on (cx, cy).
  */
 export function buildVowelFrame(
-  vowel: Vowel,
+  vowel: Vowel | null,
   cx: number,
   cy: number,
   rng: Rng,
+  dirOverride?: number,
 ): VowelFrame {
   const outer: Circle = { cx, cy, r: OUTER_R }
-  const spec = heightSpec(vowel)
 
-  // Inner circle direction: seeded, biased toward the lower half like the
-  // reference renderings (math angle ~ +90° is straight down). Kept within
-  // ±45° of straight down so the inner circle stays clear of the chain
-  // overlap zones on the left and right.
-  const dir = Math.PI / 2 + (rng() - 0.5) * (Math.PI / 2)
+  // Inner circle direction: seeded, uniform over the full circle — backness
+  // only constrains the center *distance* (SPEC §5.2), not the direction.
+  // Callers with inner-place consonants pass a direction (math angle) so the
+  // disc lands where those intersections must read.
+  const dir = dirOverride ?? rng() * Math.PI * 2
   const d = innerDistance(vowel)
   const inner: Circle = {
     cx: cx + d * Math.cos(dir),
@@ -81,6 +86,19 @@ export function buildVowelFrame(
   }
 
   const scene = emptyScene()
+
+  if (vowel === null) {
+    // Empty (vowel-less) syllable (SPEC §3): a solid disc — "both circles
+    // filled". The inner circle is drawn as a NEGATIVE (white) ring so it
+    // stays identifiable against the fill, since a black-on-black boundary
+    // would vanish. Its interior is filled by the same disc, so no separate
+    // inner fill is needed.
+    scene.fills.push({ kind: 'disc', cx, cy, r: OUTER_R })
+    scene.strokes.push({ kind: 'circle', cx: inner.cx, cy: inner.cy, r: inner.r, negative: true })
+    return { outer, inner, scene }
+  }
+
+  const spec = heightSpec(vowel)
 
   if (spec.outerFilled) {
     // "Outer filled" fills the outer circle EXCEPT the inner circle's
@@ -117,21 +135,10 @@ export function buildVowelFrame(
     scene.strokes.push({ kind: 'circle', cx: inner.cx, cy: inner.cy, r: inner.r, negative: true })
   }
 
-  let third: Circle | undefined
-  if (spec.third !== 'none') {
-    third = placeThirdCircle(outer, inner, rng)
-    if (spec.third === 'open') {
-      scene.strokes.push({ kind: 'circle', cx: third.cx, cy: third.cy, r: third.r, negative: true })
-    } else {
-      scene.marks.push({ kind: 'dot', cx: third.cx, cy: third.cy, r: third.r })
-    }
-  }
-
-  if (vowel.rounded) {
-    addRoundingDots(scene, outer, inner, rng)
-  }
-
-  return { outer, inner, third, scene }
+  // The third circle and rounding dots are placed AFTER consonant lines via
+  // addFrameMarks — they are movable marks on the inner boundary, so they
+  // dodge the lines rather than the lines dodging them.
+  return { outer, inner, scene }
 }
 
 /**
@@ -156,47 +163,123 @@ function visibleInnerArc(
   }
 }
 
-/**
- * Third circle straddles the inner circle's edge (center on the boundary) and
- * must stay fully inside the outer circle.
- */
-function placeThirdCircle(outer: Circle, inner: Circle, rng: Rng): Circle {
-  const outerCenter = { x: outer.cx, y: outer.cy }
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const angle = rng() * Math.PI * 2
-    const p = pointOnCircle(inner, angle)
-    if (dist(p, outerCenter) + THIRD_R <= outer.r - 4) {
-      return { cx: p.x, cy: p.y, r: THIRD_R }
-    }
-  }
-  // Fallback: the boundary point nearest the outer center is always safe.
-  const toCenter = Math.atan2(outer.cy - inner.cy, outer.cx - inner.cx)
-  const p = pointOnCircle(inner, toCenter)
-  return { cx: p.x, cy: p.y, r: THIRD_R }
+/** Shortest angular distance between two angles (radians). */
+function angularDistance(a: number, b: number): number {
+  const d = Math.abs(a - b) % (2 * Math.PI)
+  return Math.min(d, 2 * Math.PI - d)
 }
 
-/** SPEC §5.4 — three dots along the inner circle's edge. */
-function addRoundingDots(scene: Scene, outer: Circle, inner: Circle, rng: Rng): void {
-  const outerCenter = { x: outer.cx, y: outer.cy }
-  const step = 0.16 // radians between dots along the inner boundary
-  let base: number | null = null
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const angle = rng() * Math.PI * 2
-    const ok = [-step, 0, step].every((offset) => {
-      const p = pointOnCircle(inner, angle + offset)
-      return dist(p, outerCenter) < outer.r - SMALL_DOT_R - 3
-    })
-    if (ok) {
-      base = angle
-      break
+const FRAME_MARK_GRID = 48
+/** A frame mark below MARK_CLEARANCE but above this still renders. */
+const FRAME_SOFT_FLOOR = 1
+
+export interface FrameMarkOptions {
+  /** accept the least-bad spot instead of throwing */
+  lenient?: boolean
+  /** keep clear of the start-indicator zone (SPEC §3) */
+  tickZone?: Segment
+  /** reserved discs (e.g. at-intersection manner marks not yet drawn) */
+  reserved?: Circle[]
+}
+
+/**
+ * Place the vowel's remaining marks — the third circle (SPEC §5.3) and
+ * rounding dots (§5.4) — on the inner boundary, AFTER consonant lines are in
+ * the scene. Both are position-free along the boundary, so they dodge lines
+ * and each other via clearance scoring; an impossible fit throws LayoutError
+ * to restart the syllable. Exactly one rng draw per mark kind, always.
+ */
+export function addFrameMarks(
+  vowel: Vowel | null,
+  frame: VowelFrame,
+  scene: Scene,
+  rng: Rng,
+  opts: FrameMarkOptions = {},
+): void {
+  // An empty syllable carries no vowel marks (no third circle, no rounding).
+  if (vowel === null) return
+  const spec = heightSpec(vowel)
+  if (spec.third !== 'none') {
+    const p = placeOnInnerBoundary(frame, scene, THIRD_R, 4, [0], rng, opts, 'third circle')
+    const third: Circle = { cx: p.x, cy: p.y, r: THIRD_R }
+    frame.third = third
+    if (spec.third === 'open') {
+      scene.strokes.push({ kind: 'circle', cx: third.cx, cy: third.cy, r: third.r, negative: true })
+    } else {
+      scene.marks.push({ kind: 'dot', cx: third.cx, cy: third.cy, r: third.r })
     }
   }
-  if (base === null) {
-    // Nearest-to-center arc is always inside.
-    base = Math.atan2(outer.cy - inner.cy, outer.cx - inner.cx)
+  if (vowel.rounded) {
+    const step = 0.16 // radians between dots along the inner boundary
+    const base = placeOnInnerBoundary(
+      frame,
+      scene,
+      SMALL_DOT_R,
+      3,
+      [-step, 0, step],
+      rng,
+      opts,
+      'rounding dots',
+    )
+    const baseAngle = Math.atan2(base.y - frame.inner.cy, base.x - frame.inner.cx)
+    for (const offset of [-step, 0, step]) {
+      const p = pointOnCircle(frame.inner, baseAngle + offset)
+      scene.marks.push({ kind: 'dot', cx: p.x, cy: p.y, r: SMALL_DOT_R })
+    }
   }
-  for (const offset of [-step, 0, step]) {
-    const p = pointOnCircle(inner, base + offset)
-    scene.marks.push({ kind: 'dot', cx: p.x, cy: p.y, r: SMALL_DOT_R })
+}
+
+/**
+ * Scan the inner boundary for a base angle where circles of radius `r` at
+ * `offsets` (radians relative to the base) clear the scene; returns the base
+ * point. The inner (straddled by design) and outer (handled by the explicit
+ * containment margin) circle paths are exempt from clearance.
+ */
+function placeOnInnerBoundary(
+  frame: VowelFrame,
+  scene: Scene,
+  r: number,
+  containMargin: number,
+  offsets: number[],
+  rng: Rng,
+  opts: FrameMarkOptions,
+  label: string,
+): { x: number; y: number } {
+  const { outer, inner } = frame
+  const outerCenter = { x: outer.cx, y: outer.cy }
+  const pref = rng() * Math.PI * 2
+  const ignore = { discs: [inner, outer] }
+  let best: { angle: number; score: number } | null = null
+  let chosen: { angle: number; offPref: number } | null = null
+  for (let k = 0; k < FRAME_MARK_GRID; k++) {
+    const angle = (k * 2 * Math.PI) / FRAME_MARK_GRID
+    let contained = true
+    let clearance = Infinity
+    for (const offset of offsets) {
+      const p = pointOnCircle(inner, angle + offset)
+      if (dist(p, outerCenter) + r > outer.r - containMargin) {
+        contained = false
+        break
+      }
+      if (opts.tickZone && segmentPointDistance(opts.tickZone, p) - r < 6) {
+        contained = false
+        break
+      }
+      const shape = { cx: p.x, cy: p.y, r }
+      clearance = Math.min(clearance, discClearance(scene, shape, ignore))
+      for (const c of opts.reserved ?? []) {
+        clearance = Math.min(clearance, dist(p, { x: c.cx, y: c.cy }) - c.r - r)
+      }
+    }
+    if (!contained) continue
+    if (best === null || clearance > best.score) best = { angle, score: clearance }
+    if (clearance < MARK_CLEARANCE) continue
+    const offPref = angularDistance(angle, pref)
+    if (chosen === null || offPref < chosen.offPref) chosen = { angle, offPref }
   }
+  const angle =
+    chosen?.angle ??
+    (best && (opts.lenient || best.score >= FRAME_SOFT_FLOOR) ? best.angle : null)
+  if (angle === null) throw new LayoutError(`No clear position for the ${label}`)
+  return pointOnCircle(inner, angle)
 }

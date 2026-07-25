@@ -95,3 +95,35 @@ export function segmentPointDistance(s: Segment, p: Vec): number {
 export function isInside(c: Circle, p: Vec, tolerance = 0): boolean {
   return dist({ x: c.cx, y: c.cy }, p) < c.r - tolerance
 }
+
+/** Minimum distance between two segments (0 when they intersect). */
+export function segmentSegmentDistance(a: Segment, b: Segment): number {
+  if (segmentIntersection(a, b)) return 0
+  return Math.min(
+    segmentPointDistance(a, { x: b.x1, y: b.y1 }),
+    segmentPointDistance(a, { x: b.x2, y: b.y2 }),
+    segmentPointDistance(b, { x: a.x1, y: a.y1 }),
+    segmentPointDistance(b, { x: a.x2, y: a.y2 }),
+  )
+}
+
+/** Minimum distance from a segment to a disc (0 when the segment enters it). */
+export function segmentDiscDistance(s: Segment, c: Circle): number {
+  return Math.max(0, segmentPointDistance(s, { x: c.cx, y: c.cy }) - c.r)
+}
+
+/** Shrink a segment by `margin` at both ends; null if it would vanish. */
+export function trimSegment(s: Segment, margin: number): Segment | null {
+  const dx = s.x2 - s.x1
+  const dy = s.y2 - s.y1
+  const len = Math.hypot(dx, dy)
+  if (len <= 2 * margin) return null
+  const ux = dx / len
+  const uy = dy / len
+  return {
+    x1: s.x1 + ux * margin,
+    y1: s.y1 + uy * margin,
+    x2: s.x2 - ux * margin,
+    y2: s.y2 - uy * margin,
+  }
+}

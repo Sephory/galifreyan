@@ -1,15 +1,14 @@
 import { CONSONANTS } from '../gallifreyan/ipa/consonants'
 import { VOWELS } from '../gallifreyan/ipa/vowels'
 import { layoutSyllable } from '../gallifreyan/layout/layoutSyllable'
-import { buildVowelFrame } from '../gallifreyan/layout/vowelFrame'
 import { hashString, makeRng } from '../gallifreyan/layout/rng'
 import { sceneToSvg } from '../gallifreyan/render/toSvgString'
 
 function VowelCell({ ipa }: { ipa: string }) {
   const vowel = VOWELS.get(ipa)!
   const rng = makeRng(hashString(ipa))
-  const frame = buildVowelFrame(vowel, 0, 0, rng)
-  const svg = sceneToSvg(frame.scene, { idPrefix: `v-${ipa}` })
+  const unit = layoutSyllable([], vowel, 0, 0, rng)
+  const svg = sceneToSvg(unit.scene, { idPrefix: `v-${ipa}` })
   return (
     <figure style={{ margin: 0, textAlign: 'center' }}>
       <div

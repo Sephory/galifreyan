@@ -71,7 +71,7 @@ export class GallifreyanShapeUtil extends BaseBoxShapeUtil<GallifreyanShape> {
       ipa: '',
       english: '',
       seed: 0,
-      startIndicator: true,
+      startIndicator: false,
     }
   }
 

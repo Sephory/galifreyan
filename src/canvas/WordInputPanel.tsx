@@ -15,6 +15,7 @@ export function WordInputPanel() {
       ipa: trimmed,
       english: input.english.trim(),
       seed: input.seed,
+      startIndicator: input.startIndicator,
     })
     input.setStatus(null)
   }
@@ -41,87 +42,85 @@ export function WordInputPanel() {
     input.preview && !isWordSvgError(input.preview) ? input.preview.svg : null
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        padding: 10,
-        pointerEvents: 'all',
-        background: 'white',
-        borderRadius: 10,
-        boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
-        margin: 8,
-        minWidth: 340,
-        fontSize: 13,
-      }}
-    >
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <label>
+    <div className="panel panel--floating">
+      <div className="panel__head">
+        <div className="segmented" role="radiogroup" aria-label="Input mode">
+          <label>
+            <input
+              type="radio"
+              checked={input.mode === 'english'}
+              onChange={() => input.setMode('english')}
+            />
+            English
+          </label>
+          <label>
+            <input
+              type="radio"
+              checked={input.mode === 'ipa'}
+              onChange={() => input.setMode('ipa')}
+            />
+            IPA
+          </label>
+        </div>
+        <label className="checkbox" title="Mark the 12 o'clock reading origin on the first circle">
           <input
-            type="radio"
-            checked={input.mode === 'english'}
-            onChange={() => input.setMode('english')}
-          />{' '}
-          English
-        </label>
-        <label>
-          <input
-            type="radio"
-            checked={input.mode === 'ipa'}
-            onChange={() => input.setMode('ipa')}
-          />{' '}
-          IPA
+            type="checkbox"
+            checked={input.startIndicator}
+            onChange={(e) => input.setStartIndicator(e.target.checked)}
+          />
+          Origin
         </label>
         <button
+          className="btn btn--push"
           onClick={reroll}
           title="Redraw with a different layout (applies to selected words, or the preview)"
-          style={{ marginLeft: 'auto' }}
         >
           ↻ Re-roll
         </button>
       </div>
 
       {input.mode === 'english' && (
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div className="row">
           <input
+            className="field"
             value={input.english}
             onChange={(e) => input.setEnglish(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && input.transcribe()}
             placeholder="English word, e.g. companion"
-            style={{ flex: 1 }}
           />
-          <button onClick={input.transcribe} disabled={input.busy}>
+          <button className="btn btn--primary" onClick={input.transcribe} disabled={input.busy}>
             {input.busy ? '…' : 'Transcribe'}
           </button>
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 6 }}>
+      <div className="row">
         <input
+          className="field field--mono"
           value={input.ipa}
           onChange={(e) => input.setIpa(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && addToCanvas()}
           placeholder="IPA with syllable dots, e.g. kəm.pæn.jən"
-          style={{ flex: 1 }}
         />
-        <button onClick={addToCanvas} disabled={!input.ready}>
+        <button className="btn btn--primary" onClick={addToCanvas} disabled={!input.ready}>
           Add to canvas
         </button>
       </div>
 
-      {input.previewError && <div style={{ color: '#c00' }}>{input.previewError}</div>}
-      {input.status && <div style={{ color: '#c60' }}>{input.status}</div>}
+      {input.previewError && <p className="note note--error">{input.previewError}</p>}
+      {input.status && <p className="note note--warn">{input.status}</p>}
       {previewSvg && (
-        <div
-          style={{ height: 72, display: 'flex', justifyContent: 'center' }}
-          dangerouslySetInnerHTML={{
-            __html: previewSvg.replace(
-              '<svg ',
-              '<svg height="72" preserveAspectRatio="xMidYMid meet" ',
-            ),
-          }}
-        />
+        <div className="stage">
+          <div
+            className="stage__svg"
+            dangerouslySetInnerHTML={{
+              __html: previewSvg.replace(
+                '<svg ',
+                '<svg height="96" preserveAspectRatio="xMidYMid meet" ',
+              ),
+            }}
+          />
+        </div>
       )}
     </div>
   )

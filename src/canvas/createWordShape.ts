@@ -6,12 +6,13 @@ const DEFAULT_HEIGHT = 140
 
 export function createWordShape(
   editor: Editor,
-  props: { ipa: string; english?: string; seed?: number },
+  props: { ipa: string; english?: string; seed?: number; startIndicator?: boolean },
 ) {
   const id = createShapeId()
   const seed = props.seed ?? 0
+  const startIndicator = props.startIndicator ?? false
   // Size the shape to the word's natural aspect ratio.
-  const probe = renderWordSvg(props.ipa, seed, true, 'probe')
+  const probe = renderWordSvg(props.ipa, seed, startIndicator, 'probe')
   const aspect = isWordSvgError(probe)
     ? 2
     : probe.viewBox.width / probe.viewBox.height
@@ -29,7 +30,7 @@ export function createWordShape(
       ipa: props.ipa,
       english: props.english ?? '',
       seed,
-      startIndicator: true,
+      startIndicator,
     },
   })
   editor.select(id)

@@ -10,6 +10,14 @@ describe('companion golden render', () => {
     const svg = renderLayers(layout.layers, layout.discs, { idPrefix: 'companion' })
     writeFileSync('/tmp/companion-render.svg', svg)
     expect(layout.units).toHaveLength(3)
+    expect(layout.startIndicator).toBe(false)
+    expect(svg).toMatchSnapshot()
+  })
+
+  it('renders /kəm.pæn.jən/ with the start indicator (golden snapshot)', () => {
+    const layout = layoutWord(tokenizeIpa('kəm.pæn.jən'), { startIndicator: true })
+    const svg = renderLayers(layout.layers, layout.discs, { idPrefix: 'companion-tick' })
+    writeFileSync('/tmp/companion-render-tick.svg', svg)
     expect(layout.startIndicator).toBe(true)
     expect(svg).toMatchSnapshot()
   })

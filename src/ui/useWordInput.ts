@@ -14,6 +14,8 @@ export interface WordInput {
   /** setting the IPA resets the seed to the word's canonical layout */
   setIpa: (v: string) => void
   seed: number
+  startIndicator: boolean
+  setStartIndicator: (v: boolean) => void
   rerollPreview: () => void
   transcribe: () => Promise<void>
   busy: boolean
@@ -30,14 +32,15 @@ export function useWordInput(idPrefix: string): WordInput {
   const [english, setEnglish] = useState('')
   const [ipa, setIpaRaw] = useState('')
   const [seed, setSeed] = useState(0)
+  const [startIndicator, setStartIndicator] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const preview = useMemo(() => {
     const trimmed = ipa.trim()
     if (!trimmed) return null
-    return renderWordSvg(trimmed, seed, true, idPrefix)
-  }, [ipa, seed, idPrefix])
+    return renderWordSvg(trimmed, seed, startIndicator, idPrefix)
+  }, [ipa, seed, startIndicator, idPrefix])
 
   const setIpa = (v: string) => {
     setIpaRaw(v)
@@ -69,6 +72,8 @@ export function useWordInput(idPrefix: string): WordInput {
     ipa,
     setIpa,
     seed,
+    startIndicator,
+    setStartIndicator,
     rerollPreview: () => setSeed((s) => s + 1),
     transcribe,
     busy,
