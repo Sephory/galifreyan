@@ -1,11 +1,20 @@
 import type { Circle } from '../layout/geom'
-import type { DiscNode, MarkNode, Scene, StrokeNode } from '../layout/sceneTypes'
+import type { DiscNode, MarkNode, NodeTag, Scene, StrokeNode } from '../layout/sceneTypes'
 
 export interface RenderOptions {
   strokeWidth?: number
   padding?: number
   /** prefix for mask ids so multiple SVGs can coexist in one DOM */
   idPrefix?: string
+  /**
+   * Teaching mode (see `NodeTag`): nodes tagged with one of `accentTags` are
+   * painted `accent` and everything else `dim`, so a lesson can point at the
+   * one feature it is introducing. Omitting `accent` renders normally.
+   */
+  accent?: string
+  accentTags?: NodeTag[]
+  /** colour for un-accented nodes; defaults to black */
+  dim?: string
 }
 
 interface Bounds {
@@ -93,8 +102,14 @@ function arcInside(
   return strokeShape(arcInsideNode(a, b, d), attrs)
 }
 
-function fillRims(f: DiscNode, attrs: string): string[] {
+/**
+ * `attrsFor` maps a node tag to stroke attributes: a hole's rim is the inner
+ * circle's boundary and a clip's closing arc is the outer circle's, so each
+ * rim must paint as the feature it actually traces, not as the disc's.
+ */
+function fillRims(f: DiscNode, attrsFor: (tag?: NodeTag) => string): string[] {
   const rims: string[] = []
+  const attrs = attrsFor(f.tag)
   const clip = f.clipTo
   let clipped = false
   if (clip) {
@@ -104,7 +119,7 @@ function fillRims(f: DiscNode, attrs: string): string[] {
       // Boundary of the intersection region: the fill circle's arc inside
       // the clip circle plus the clip circle's arc closing the region.
       rims.push(arcInside(f, clip, d, attrs))
-      rims.push(arcInside(clip, f, d, attrs))
+      rims.push(arcInside(clip, f, d, attrsFor(clip.tag ?? f.tag)))
     }
   }
   if (!clipped) {
@@ -114,10 +129,11 @@ function fillRims(f: DiscNode, attrs: string): string[] {
     // A hole poking past the silhouette (back vowel's inner circle) is
     // bounded by it — rim only the arc inside, like the unfilled rendering.
     const d = Math.hypot(h.cx - f.cx, h.cy - f.cy)
+    const holeAttrs = attrsFor(h.tag ?? f.tag)
     if (d + h.r > f.r) {
-      rims.push(arcInside(h, f, d, attrs))
+      rims.push(arcInside(h, f, d, holeAttrs))
     } else {
-      rims.push(`<circle cx="${h.cx}" cy="${h.cy}" r="${h.r}" fill="none" ${attrs}/>`)
+      rims.push(`<circle cx="${h.cx}" cy="${h.cy}" r="${h.r}" fill="none" ${holeAttrs}/>`)
     }
   }
   return rims
@@ -233,6 +249,16 @@ export function renderLayers(
   const padding = opts.padding ?? 8
   const prefix = opts.idPrefix ?? 'g'
 
+  // Visible paint only. Every `black`/`white` inside a <mask> below is mask
+  // semantics (black hides, white shows) and must stay literal.
+  const accentTags = new Set(opts.accentTags ?? [])
+  const dim = opts.dim ?? 'black'
+  const isAccented = (n: { tag?: NodeTag }): boolean =>
+    opts.accent !== undefined && n.tag !== undefined && accentTags.has(n.tag)
+  const paint = (n: { tag?: NodeTag }): string => (isAccented(n) ? opts.accent! : dim)
+  const strokeAttrsFor = (color: string): string =>
+    `stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round"`
+
   const merged: Scene = {
     fills: layers.flatMap((l) => l.fills),
     strokes: layers.flatMap((l) => l.strokes),
@@ -273,9 +299,7 @@ export function renderLayers(
       list.push(cut)
       diphCutsByLayer.set(link.partner, list)
     } else {
-      diphOverlays.push(
-        strokeShape(arc, `stroke="black" stroke-width="${strokeWidth}" stroke-linecap="round"`),
-      )
+      diphOverlays.push(strokeShape(arc, strokeAttrsFor(paint({ tag: 'outer' }))))
     }
   }
 
@@ -295,7 +319,6 @@ export function renderLayers(
     // Fills: negative (vowel-structural) strokes cut their exact path — a
     // white line with no halo; consonant strokes cut a wider window band and
     // are then drawn black through it; filled marks get annular windows.
-    const strokeAttrs = `stroke="black" stroke-width="${strokeWidth}" stroke-linecap="round"`
     const rims: string[] = []
     const occluders = layers.slice(0, li + 1)
     layer.fills.forEach((f, fi) => {
@@ -326,9 +349,9 @@ export function renderLayers(
         : full
       defs.push(`<mask id="${id}">${base}${cuts.join('')}</mask>`)
       body.push(
-        `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="black" mask="url(#${id})"/>`,
+        `<circle cx="${f.cx}" cy="${f.cy}" r="${f.r}" fill="${paint(f)}" mask="url(#${id})"/>`,
       )
-      rims.push(...fillRims(f, strokeAttrs))
+      rims.push(...fillRims(f, (tag) => strokeAttrsFor(paint({ tag }))))
     })
 
     // Negative strokes never paint over filled regions — but hole interiors
@@ -345,17 +368,27 @@ export function renderLayers(
       .join('')
     const negatives = layer.strokes.filter((s) => s.negative)
     const positives = layer.strokes.filter((s) => !s.negative)
-    if (fillCuts && negatives.length > 0) {
+    const masked = Boolean(fillCuts) && negatives.length > 0
+    if (masked) {
       defs.push(`<mask id="${prefix}-strokes-${li}">${full}${fillCuts}</mask>`)
       body.push(`<g mask="url(#${prefix}-strokes-${li})">`)
     } else {
       body.push('<g>')
     }
-    for (const s of negatives) body.push(strokeShape(s, strokeAttrs))
+    for (const s of negatives) body.push(strokeShape(s, strokeAttrsFor(paint(s))))
     body.push('</g>')
-    for (const s of positives) body.push(strokeShape(s, strokeAttrs))
+    // An accented negative stroke would otherwise be invisible over a fill: it
+    // is masked away there and only reads as the exact-width cut in the fill,
+    // i.e. as background. Redraw it unmasked so the accent actually lands —
+    // a brass inner ring on a close vowel's black disc rather than a white one.
+    if (masked) {
+      for (const s of negatives) {
+        if (isAccented(s)) body.push(strokeShape(s, strokeAttrsFor(opts.accent!)))
+      }
+    }
+    for (const s of positives) body.push(strokeShape(s, strokeAttrsFor(paint(s))))
 
-    for (const m of layer.marks) body.push(markShape(m, 'black'))
+    for (const m of layer.marks) body.push(markShape(m, paint(m)))
     // Fill boundary rims go last so nothing in the layer interrupts them.
     body.push(...rims)
     body.push('</g>')

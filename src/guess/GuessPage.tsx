@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { isWordSvgError, renderWordSvg } from '../canvas/wordSvg'
 import { arpabetToIpa } from '../gallifreyan/english/arpabetToIpa'
 import { lookupArpabet } from '../gallifreyan/english/cmudict'
+import { checkGuess, type GuessVerdict } from '../ui/checkGuess'
 import { randomWord } from './words'
 
 interface Puzzle {
@@ -9,10 +10,10 @@ interface Puzzle {
   ipa: string
 }
 
-type GuessResult =
-  | { kind: 'correct'; guess: string }
-  | { kind: 'homophone'; guess: string }
-  | { kind: 'wrong'; guess: string }
+interface GuessResult {
+  kind: GuessVerdict
+  guess: string
+}
 
 async function makePuzzle(exclude?: string): Promise<Puzzle> {
   // Words in the list should all be in the dictionary; skip any that aren't.
@@ -58,19 +59,9 @@ export function GuessPage() {
     if (!puzzle || solved || checking) return
     const attempt = guess.trim().toLowerCase()
     if (!attempt) return
-    if (attempt === puzzle.word) {
-      setResult({ kind: 'correct', guess: attempt })
-      return
-    }
-    // The glyph encodes pronunciation, so a homophone is also a fair answer.
     setChecking(true)
     try {
-      const arpabet = await lookupArpabet(attempt)
-      if (arpabet && arpabetToIpa(arpabet) === puzzle.ipa) {
-        setResult({ kind: 'homophone', guess: attempt })
-      } else {
-        setResult({ kind: 'wrong', guess: attempt })
-      }
+      setResult({ kind: await checkGuess(attempt, puzzle), guess: attempt })
     } finally {
       setChecking(false)
     }
@@ -87,9 +78,14 @@ export function GuessPage() {
               Guess the word
             </h1>
           </div>
-          <a className="navlink" href="/?generator">
-            ← Generator
-          </a>
+          <span className="navgroup">
+            <a className="navlink" href="/?generator">
+              ← Generator
+            </a>
+            <a className="navlink" href="/?learn">
+              Learn →
+            </a>
+          </span>
         </header>
 
         <p className="lede">

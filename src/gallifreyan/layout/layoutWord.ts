@@ -244,7 +244,7 @@ function addStartIndicator(layer: Scene, outer: Circle, _rng: Rng): boolean {
   for (let length = 16; length >= 8; length -= 2) {
     const candidate: Segment = { x1: x, y1: outerY, x2: x, y2: outerY + length }
     if (isIsolated(candidate, layer, outer, gap)) {
-      layer.strokes.push({ kind: 'line', ...candidate })
+      layer.strokes.push({ kind: 'line', ...candidate, tag: 'tick' })
       return true
     }
   }

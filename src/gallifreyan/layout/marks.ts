@@ -207,19 +207,19 @@ export function addConsonantMarks(
   switch (consonant.manner) {
     case 'plosive': {
       const { p, host } = placeDisplaced(scene, geometry, PLOSIVE_CIRCLE_R, rng, lenient, `plosive /${consonant.ipa}/`)
-      scene.strokes.push({ kind: 'circle', cx: p.x, cy: p.y, r: PLOSIVE_CIRCLE_R })
+      scene.strokes.push({ kind: 'circle', cx: p.x, cy: p.y, r: PLOSIVE_CIRCLE_R, tag: 'manner' })
       placed.push({ circles: [{ cx: p.x, cy: p.y, r: PLOSIVE_CIRCLE_R }], hostSegments: [host] })
       break
     }
     case 'nasal': {
       const { p, host } = placeDisplaced(scene, geometry, MANNER_DOT_R, rng, lenient, `nasal /${consonant.ipa}/`)
-      scene.marks.push({ kind: 'dot', cx: p.x, cy: p.y, r: MANNER_DOT_R })
+      scene.marks.push({ kind: 'dot', cx: p.x, cy: p.y, r: MANNER_DOT_R, tag: 'manner' })
       placed.push({ circles: [{ cx: p.x, cy: p.y, r: MANNER_DOT_R }], hostSegments: [host] })
       break
     }
     case 'trill':
       checkAtIntersection(scene, X, MANNER_DOT_R, geometry, lenient, `trill /${consonant.ipa}/`)
-      scene.marks.push({ kind: 'dot', cx: X.x, cy: X.y, r: MANNER_DOT_R })
+      scene.marks.push({ kind: 'dot', cx: X.x, cy: X.y, r: MANNER_DOT_R, tag: 'manner' })
       placed.push({ circles: [{ cx: X.x, cy: X.y, r: MANNER_DOT_R }], hostSegments: atXHosts() })
       break
     case 'tap': {
@@ -231,6 +231,7 @@ export function addConsonantMarks(
         cy: X.y,
         r: MANNER_DOT_R,
         angle: Math.atan2(h.dir.y, h.dir.x),
+        tag: 'manner',
       })
       placed.push({ circles: [{ cx: X.x, cy: X.y, r: MANNER_DOT_R }], hostSegments: atXHosts() })
       break
@@ -239,7 +240,7 @@ export function addConsonantMarks(
       break
     case 'approximant':
       checkAtIntersection(scene, X, MANNER_CIRCLE_R, geometry, lenient, `approximant /${consonant.ipa}/`)
-      scene.strokes.push({ kind: 'circle', cx: X.x, cy: X.y, r: MANNER_CIRCLE_R })
+      scene.strokes.push({ kind: 'circle', cx: X.x, cy: X.y, r: MANNER_CIRCLE_R, tag: 'manner' })
       placed.push({ circles: [{ cx: X.x, cy: X.y, r: MANNER_CIRCLE_R }], hostSegments: atXHosts() })
       break
     case 'lateral': {
@@ -253,6 +254,7 @@ export function addConsonantMarks(
         r: MANNER_CIRCLE_R,
         startAngle: base,
         endAngle: base + Math.PI,
+        tag: 'manner',
       })
       placed.push({ circles: [{ cx: X.x, cy: X.y, r: MANNER_CIRCLE_R }], hostSegments: atXHosts() })
       break
@@ -262,7 +264,7 @@ export function addConsonantMarks(
   if (!consonant.voiced) {
     const { dots, host } = placeTriplet(scene, geometry, rng, lenient, `/${consonant.ipa}/`)
     for (const q of dots) {
-      scene.marks.push({ kind: 'dot', cx: q.x, cy: q.y, r: SMALL_DOT_R })
+      scene.marks.push({ kind: 'dot', cx: q.x, cy: q.y, r: SMALL_DOT_R, tag: 'voicing' })
     }
     placed.push({
       circles: dots.map((q) => ({ cx: q.x, cy: q.y, r: SMALL_DOT_R })),

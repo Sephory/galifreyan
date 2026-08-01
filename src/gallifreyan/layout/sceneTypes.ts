@@ -10,17 +10,41 @@
  *    black inside its white window.
  */
 
+/**
+ * What a node encodes, for teaching UIs that highlight one feature at a time
+ * (see `RenderOptions.accentTags`). Purely descriptive — tags never appear in
+ * the rendered SVG and never affect default output.
+ */
+export type NodeTag =
+  /** outer circle / syllable boundary — SPEC §1, §5.1 */
+  | 'outer'
+  /** inner circle, whose position encodes backness — SPEC §5.2 */
+  | 'inner'
+  /** third circle, part of height — SPEC §5.3 */
+  | 'third'
+  /** dot triplet on the inner boundary marking a rounded vowel — SPEC §5.4 */
+  | 'rounding'
+  /** a consonant line, whose topology encodes place — SPEC §4.2 */
+  | 'line'
+  /** a manner-of-articulation mark — SPEC §4.3 */
+  | 'manner'
+  /** dot triplet along a line marking a voiceless consonant — SPEC §4.4 */
+  | 'voicing'
+  /** the start-angle indicator — SPEC §3 */
+  | 'tick'
+
 export interface DiscNode {
   kind: 'disc'
   cx: number
   cy: number
   r: number
+  tag?: NodeTag
   /** regions cut out of the fill (e.g. the inner circle's interior when the
    * outer circle is filled — SPEC §5.3: only one circle is ever filled) */
-  holes?: Array<{ cx: number; cy: number; r: number }>
+  holes?: Array<{ cx: number; cy: number; r: number; tag?: NodeTag }>
   /** the fill is confined to this circle (a back vowel's inner disc is
    * bounded by the outer circle — SPEC §5.2) */
-  clipTo?: { cx: number; cy: number; r: number }
+  clipTo?: { cx: number; cy: number; r: number; tag?: NodeTag }
 }
 
 interface StrokeCommon {
@@ -31,6 +55,11 @@ interface StrokeCommon {
    * band cut in the fill and are drawn black through it.
    */
   negative?: boolean
+  tag?: NodeTag
+}
+
+interface MarkCommon {
+  tag?: NodeTag
 }
 
 export type StrokeNode =
@@ -47,15 +76,15 @@ export type StrokeNode =
     } & StrokeCommon)
 
 export type MarkNode =
-  | { kind: 'dot'; cx: number; cy: number; r: number }
-  | {
+  | ({ kind: 'dot'; cx: number; cy: number; r: number } & MarkCommon)
+  | ({
       kind: 'halfDot'
       cx: number
       cy: number
       r: number
       /** math angle of the flat edge */
       angle: number
-    }
+    } & MarkCommon)
 
 export interface Scene {
   fills: DiscNode[]

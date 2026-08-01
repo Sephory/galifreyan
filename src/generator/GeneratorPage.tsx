@@ -39,9 +39,14 @@ export function GeneratorPage() {
               Gallifreyan
             </h1>
           </div>
-          <a className="navlink" href="/?guess">
-            Guessing game →
-          </a>
+          <span className="navgroup">
+            <a className="navlink" href="/?learn">
+              Learn →
+            </a>
+            <a className="navlink" href="/?guess">
+              Guessing game →
+            </a>
+          </span>
         </header>
 
         <p className="lede">

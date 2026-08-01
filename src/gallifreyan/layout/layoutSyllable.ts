@@ -397,7 +397,8 @@ function layoutSyllableOnce(
       placements.push({ consonant, geometry: result.geometry, clockDeg: result.clockDeg })
       result.geometry.lines.forEach((line, li) => {
         // A shared line is already in the scene from its first consonant.
-        if (li !== result.geometry.sharedIndex) scene.strokes.push({ kind: 'line', ...line })
+        if (li !== result.geometry.sharedIndex)
+          scene.strokes.push({ kind: 'line', ...line, tag: 'line' })
       })
     })
     // Marks go in after ALL lines so clearance scoring sees the complete

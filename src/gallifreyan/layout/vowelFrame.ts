@@ -93,8 +93,15 @@ export function buildVowelFrame(
     // stays identifiable against the fill, since a black-on-black boundary
     // would vanish. Its interior is filled by the same disc, so no separate
     // inner fill is needed.
-    scene.fills.push({ kind: 'disc', cx, cy, r: OUTER_R })
-    scene.strokes.push({ kind: 'circle', cx: inner.cx, cy: inner.cy, r: inner.r, negative: true })
+    scene.fills.push({ kind: 'disc', cx, cy, r: OUTER_R, tag: 'outer' })
+    scene.strokes.push({
+      kind: 'circle',
+      cx: inner.cx,
+      cy: inner.cy,
+      r: inner.r,
+      negative: true,
+      tag: 'inner',
+    })
     return { outer, inner, scene }
   }
 
@@ -109,10 +116,13 @@ export function buildVowelFrame(
       cx,
       cy,
       r: OUTER_R,
-      holes: [{ cx: inner.cx, cy: inner.cy, r: inner.r }],
+      // The hole IS the inner circle's boundary when the outer is filled
+      // (SPEC §5.3) — tagged so a lesson can accent it like any other inner.
+      holes: [{ cx: inner.cx, cy: inner.cy, r: inner.r, tag: 'inner' }],
+      tag: 'outer',
     })
   } else {
-    scene.strokes.push({ kind: 'circle', cx, cy, r: OUTER_R, negative: true })
+    scene.strokes.push({ kind: 'circle', cx, cy, r: OUTER_R, negative: true, tag: 'outer' })
   }
 
   // A back vowel's inner circle intersects the outer boundary; it is BOUNDED
@@ -125,14 +135,22 @@ export function buildVowelFrame(
       cx: inner.cx,
       cy: inner.cy,
       r: inner.r,
-      ...(pokes ? { clipTo: { cx, cy, r: OUTER_R } } : {}),
+      ...(pokes ? { clipTo: { cx, cy, r: OUTER_R, tag: 'outer' as const } } : {}),
+      tag: 'inner',
     })
   } else if (spec.outerFilled) {
     // The hole in the outer fill already draws the inner boundary.
   } else if (pokes) {
-    scene.strokes.push({ ...visibleInnerArc(outer, inner), negative: true })
+    scene.strokes.push({ ...visibleInnerArc(outer, inner), negative: true, tag: 'inner' })
   } else {
-    scene.strokes.push({ kind: 'circle', cx: inner.cx, cy: inner.cy, r: inner.r, negative: true })
+    scene.strokes.push({
+      kind: 'circle',
+      cx: inner.cx,
+      cy: inner.cy,
+      r: inner.r,
+      negative: true,
+      tag: 'inner',
+    })
   }
 
   // The third circle and rounding dots are placed AFTER consonant lines via
@@ -204,9 +222,16 @@ export function addFrameMarks(
     const third: Circle = { cx: p.x, cy: p.y, r: THIRD_R }
     frame.third = third
     if (spec.third === 'open') {
-      scene.strokes.push({ kind: 'circle', cx: third.cx, cy: third.cy, r: third.r, negative: true })
+      scene.strokes.push({
+        kind: 'circle',
+        cx: third.cx,
+        cy: third.cy,
+        r: third.r,
+        negative: true,
+        tag: 'third',
+      })
     } else {
-      scene.marks.push({ kind: 'dot', cx: third.cx, cy: third.cy, r: third.r })
+      scene.marks.push({ kind: 'dot', cx: third.cx, cy: third.cy, r: third.r, tag: 'third' })
     }
   }
   if (vowel.rounded) {
@@ -224,7 +249,7 @@ export function addFrameMarks(
     const baseAngle = Math.atan2(base.y - frame.inner.cy, base.x - frame.inner.cx)
     for (const offset of [-step, 0, step]) {
       const p = pointOnCircle(frame.inner, baseAngle + offset)
-      scene.marks.push({ kind: 'dot', cx: p.x, cy: p.y, r: SMALL_DOT_R })
+      scene.marks.push({ kind: 'dot', cx: p.x, cy: p.y, r: SMALL_DOT_R, tag: 'rounding' })
     }
   }
 }
