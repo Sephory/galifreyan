@@ -1,8 +1,8 @@
-# Gallifreyan Canvas
+# Gallifreyan
 
 A web app that renders words in a phonemic circular writing system (inspired by
-Doctor Who's Gallifreyan) and lets you arrange them on an infinite
-[tldraw](https://tldraw.dev) canvas.
+Doctor Who's Gallifreyan), with a generator, a guided course, and a guessing
+game.
 
 The writing system itself is specified in **[SPEC.md](SPEC.md)** — each syllable
 is a circle whose geometry *is* the vowel, consonants are pairs of lines whose
@@ -21,17 +21,12 @@ npm test           # vitest suite (tokenizer, templates, layout invariants)
 
 Useful URLs:
 
-- `/?generator` — standalone generator (the default view): type a word, see it
-  big, download the SVG — no canvas. Supports prefill via
-  `/?generator&ipa=kəm.pæn.jən`.
+- `/` — the generator (the default view): type a word, see it big, download the
+  SVG. Supports prefill via `/?ipa=kəm.pæn.jən`.
 - `/?learn` — guided lessons that introduce the script one concept at a time,
   mostly by demonstration; `/?learn=<id>` opens a single lesson (e.g.
   `/?learn=backness`). See "Learn module" below.
 - `/?guess` — guessing game: a random word is drawn and you name it.
-- `/?gallery` — dev gallery: every vowel and consonant rendered next to the
-  reference chart.
-- `/?demo=kəm.pæn.jən` — drops a word onto an empty canvas (handy for smoke
-  tests and sharing).
 
 ## Using the app
 
@@ -39,12 +34,11 @@ Type an **English word** and hit *Transcribe* — it's looked up in the CMU
 pronouncing dictionary, syllabified (maximal onset, with stressed lax vowels
 keeping a coda), and converted to dotted IPA, which appears in an editable
 field with a live preview. Or switch to **IPA** mode and type dotted IPA
-directly (e.g. `kəm.pæn.jən`). *Add to canvas* places the word as a shape you
-can move, resize (aspect-locked), and export via tldraw's SVG/PNG export.
+directly (e.g. `kəm.pæn.jən`). *Download SVG* saves the rendered word.
 
-The **Start indicator** checkbox adds the optional start-angle tick (SPEC §3)
-at 12 o'clock of the first circle; it is off by default, which also frees the
-layout from reserving that zone.
+The optional start-angle tick (SPEC §3) at 12 o'clock of the first circle is
+supported by the engine (`renderWordSvg`'s `startIndicator`) but no longer has
+a UI toggle; leaving it off also frees the layout from reserving that zone.
 
 Words render deterministically: the same IPA always produces the same glyph
 (seeded from the IPA string).
@@ -64,9 +58,11 @@ src/gallifreyan/          framework-agnostic engine (no React)
     layoutWord.ts           chaining, diphthong split, start indicator
     validate.ts             topological invariant checks
   render/toSvgString.ts   scene graph → SVG (occlusion-window masks, SPEC §6)
-src/canvas/               tldraw integration (custom shape, input panel)
+  render/wordSvg.ts       memoized IPA string → SVG entry point for the UI
+src/generator/            the generator page (the default view)
 src/learn/                the guided lessons (see below)
 src/guess/                the guessing game + its curated word list
+src/ui/                   shared input hook + stylesheet
 ```
 
 The geometry is topological, not angular: templates construct line pairs by
@@ -146,6 +142,6 @@ Two things keep the content honest, both enforced by `test/learn.test.ts`:
 - One word at a time; sentence layout is an open design area (SPEC §9).
 - Stress, tone, and length are unwritten (SPEC §9).
 - Words not in CMUdict need manual IPA.
-- The start-angle indicator is off by default (toggle in the input panel);
-  even when enabled, extremely dense syllables may omit it when no line-free
-  zone survives at 12 o'clock.
+- The start-angle indicator has no UI toggle since the canvas view was removed;
+  even when enabled in code, extremely dense syllables may omit it when no
+  line-free zone survives at 12 o'clock.

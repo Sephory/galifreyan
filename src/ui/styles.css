@@ -369,39 +369,6 @@ body {
   align-items: center;
 }
 
-/* ---- Floating panel over the tldraw canvas --------------------------- */
-
-.panel--floating {
-  margin: 10px;
-  min-width: 340px;
-  max-width: 420px;
-  pointer-events: all;
-  font-size: 0.9rem;
-  padding: 14px;
-  gap: 10px;
-}
-
-.panel--floating .stage {
-  min-height: 0;
-  padding: 14px 12px;
-}
-
-.panel--floating .stage__svg {
-  width: auto;
-}
-
-.checkbox {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
 /* ---- Learn: lesson body ----------------------------------------------- */
 
 .lesson__cite {

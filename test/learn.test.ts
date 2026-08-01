@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isWordSvgError, renderWordSvg } from '../src/canvas/wordSvg'
+import { isWordSvgError, renderWordSvg } from '../src/gallifreyan/render/wordSvg'
 import { tokenizeIpa } from '../src/gallifreyan/ipa/tokenize'
 import { layoutWord } from '../src/gallifreyan/layout/layoutWord'
 import { hashString, makeRng } from '../src/gallifreyan/layout/rng'

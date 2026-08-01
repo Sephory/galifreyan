@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { isWordSvgError } from '../canvas/wordSvg'
+import { isWordSvgError } from '../gallifreyan/render/wordSvg'
 import { useWordInput } from '../ui/useWordInput'
 
 function downloadSvg(svg: string, name: string) {
@@ -12,12 +12,12 @@ function downloadSvg(svg: string, name: string) {
   URL.revokeObjectURL(url)
 }
 
-/** Standalone word generator — no canvas, just input and the rendered glyph. */
+/** The default view: input plus the rendered glyph, with an SVG download. */
 export function GeneratorPage() {
   const input = useWordInput('generator')
   const svg = input.preview && !isWordSvgError(input.preview) ? input.preview.svg : null
 
-  // Support linkable words: /?generator&ipa=kəm.pæn.jən
+  // Support linkable words: /?ipa=kəm.pæn.jən
   const { setIpa, setMode } = input
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get('ipa')

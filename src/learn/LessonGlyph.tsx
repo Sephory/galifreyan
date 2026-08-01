@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { isWordSvgError, renderWordSvg } from '../canvas/wordSvg'
+import { isWordSvgError, renderWordSvg } from '../gallifreyan/render/wordSvg'
 import type { RenderOptions } from '../gallifreyan/render/toSvgString'
 import type { Accent } from './lessonTypes'
 

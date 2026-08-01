@@ -1,7 +1,7 @@
 let dictPromise: Promise<Record<string, string>> | null = null
 
 /**
- * Lazily load the CMU pronouncing dictionary (~1 MB gzipped) so canvas
+ * Lazily load the CMU pronouncing dictionary (~1 MB gzipped) so app
  * startup doesn't pay for it. Returns word → ARPAbet transcription
  * (e.g. "companion" → "K AH0 M P AE1 N Y AH0 N").
  */

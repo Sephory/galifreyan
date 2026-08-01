@@ -1,7 +1,7 @@
-import { TokenizeError, tokenizeIpa } from '../gallifreyan/ipa/tokenize'
-import { LayoutError } from '../gallifreyan/layout/consonantTemplates'
-import { layoutWord } from '../gallifreyan/layout/layoutWord'
-import { RenderOptions, renderLayers } from '../gallifreyan/render/toSvgString'
+import { TokenizeError, tokenizeIpa } from '../ipa/tokenize'
+import { LayoutError } from '../layout/consonantTemplates'
+import { layoutWord } from '../layout/layoutWord'
+import { RenderOptions, renderLayers } from './toSvgString'
 
 export interface WordSvg {
   /** full standalone <svg> string */

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { isWordSvgError, renderWordSvg } from '../canvas/wordSvg'
+import { isWordSvgError, renderWordSvg } from '../gallifreyan/render/wordSvg'
 import { arpabetToIpa } from '../gallifreyan/english/arpabetToIpa'
 import { lookupArpabet } from '../gallifreyan/english/cmudict'
 import { checkGuess, type GuessVerdict } from '../ui/checkGuess'

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { arpabetToIpa } from '../gallifreyan/english/arpabetToIpa'
 import { lookupArpabet } from '../gallifreyan/english/cmudict'
-import { WordSvg, WordSvgError, isWordSvgError, renderWordSvg } from '../canvas/wordSvg'
+import { WordSvg, WordSvgError, isWordSvgError, renderWordSvg } from '../gallifreyan/render/wordSvg'
 
 export type InputMode = 'english' | 'ipa'
 
